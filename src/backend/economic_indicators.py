@@ -94,7 +94,10 @@ def _http_get_json(url: str, timeout: float = 25.0) -> object:
 @lru_cache(maxsize=1)
 def _fetch_world_bank_country_options() -> list[CountryOption]:
     url = f"{WORLD_BANK_API_BASE}/country?format=json&per_page=400"
-    data = _http_get_json(url)
+    try:
+        data = _http_get_json(url, timeout=8.0)
+    except Exception:
+        return []
     if not isinstance(data, list) or len(data) < 2 or not isinstance(data[1], list):
         return []
 

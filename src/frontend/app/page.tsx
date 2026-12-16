@@ -1604,6 +1604,10 @@ export default function HomePage() {
             ))}
           </div>
 
+          <p className="muted">
+            Źródła danych: World Bank Open Data API (wskaźniki: bezrobocie, inflacja CPI, wzrost
+            PKB, wzrost PKB per capita, dług publiczny/PKB).
+          </p>
           {economicData?.methodology && <p className="muted">{economicData.methodology}</p>}
         </section>
       )}
