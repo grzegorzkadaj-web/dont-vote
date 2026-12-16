@@ -71,7 +71,6 @@ NON_EUROPEAN_BENCHMARKS: list[CountryOption] = [
 ]
 
 ALL_COUNTRIES: list[CountryOption] = EUROPEAN_COUNTRIES + NON_EUROPEAN_BENCHMARKS
-ALL_COUNTRY_CODES: set[str] = {country.code for country in ALL_COUNTRIES}
 
 INDICATOR_UNEMPLOYMENT = "SL.UEM.TOTL.ZS"
 INDICATOR_INFLATION = "FP.CPI.TOTL.ZG"
@@ -90,6 +89,40 @@ def _http_get_json(url: str, timeout: float = 25.0) -> object:
     )
     with urllib.request.urlopen(req, timeout=timeout) as response:
         return json.loads(response.read().decode("utf-8"))
+
+
+@lru_cache(maxsize=1)
+def _fetch_world_bank_country_options() -> list[CountryOption]:
+    url = f"{WORLD_BANK_API_BASE}/country?format=json&per_page=400"
+    data = _http_get_json(url)
+    if not isinstance(data, list) or len(data) < 2 or not isinstance(data[1], list):
+        return []
+
+    countries: list[CountryOption] = []
+    seen_codes: set[str] = set()
+
+    for row in data[1]:
+        if not isinstance(row, dict):
+            continue
+        code = str(row.get("iso2Code") or "").strip().upper()
+        name = str(row.get("name") or "").strip()
+        region_raw = row.get("region")
+        region_name = ""
+        if isinstance(region_raw, dict):
+            region_name = str(region_raw.get("value") or "").strip()
+
+        if not code or len(code) != 2 or not name:
+            continue
+        if region_name.lower() == "aggregates":
+            continue
+        if code in seen_codes:
+            continue
+
+        seen_codes.add(code)
+        countries.append(CountryOption(code=code, name=name, region=region_name or "Unknown"))
+
+    countries.sort(key=lambda country: country.name)
+    return countries
 
 
 def _add_months(year: int, month: int, delta: int) -> tuple[int, int]:
@@ -222,7 +255,10 @@ def _calculate_overall_score(
 class EconomicIndicatorsService:
     def __init__(self) -> None:
         self._months = _build_month_range(last_n_months=240)
-        self._countries_by_code = {country.code: country for country in ALL_COUNTRIES}
+        world_bank_countries = _fetch_world_bank_country_options()
+        self._countries = world_bank_countries if world_bank_countries else ALL_COUNTRIES
+        self._countries_by_code = {country.code: country for country in self._countries}
+        self._country_codes = set(self._countries_by_code.keys())
 
     @property
     def months(self) -> list[str]:
@@ -231,7 +267,7 @@ class EconomicIndicatorsService:
     def list_supported_countries(self) -> list[dict[str, str]]:
         return [
             {"code": country.code, "name": country.name, "region": country.region}
-            for country in ALL_COUNTRIES
+            for country in self._countries
         ]
 
     def get_overall_economic_level(
@@ -241,7 +277,7 @@ class EconomicIndicatorsService:
         seen: set[str] = set()
         for code in country_codes:
             normalized = code.strip().upper()
-            if normalized in ALL_COUNTRY_CODES and normalized not in seen:
+            if normalized in self._country_codes and normalized not in seen:
                 cleaned_codes.append(normalized)
                 seen.add(normalized)
         if not cleaned_codes:
