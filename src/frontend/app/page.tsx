@@ -198,6 +198,7 @@ type EconomicMonthlyPoint = {
     inflation_rate: number | null;
     gdp_growth_rate: number | null;
     gdp_per_capita_growth_rate: number | null;
+    debt_to_gdp_rate: number | null;
   };
 };
 

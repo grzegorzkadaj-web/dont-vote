@@ -77,6 +77,7 @@ INDICATOR_UNEMPLOYMENT = "SL.UEM.TOTL.ZS"
 INDICATOR_INFLATION = "FP.CPI.TOTL.ZG"
 INDICATOR_GDP_GROWTH = "NY.GDP.MKTP.KD.ZG"
 INDICATOR_GDP_PC_GROWTH = "NY.GDP.PCAP.KD.ZG"
+INDICATOR_DEBT_TO_GDP = "GC.DOD.TOTL.GD.ZS"
 
 
 def _http_get_json(url: str, timeout: float = 25.0) -> object:
@@ -130,6 +131,11 @@ def _score_gdp_growth(value: float) -> float:
 def _score_gdp_per_capita_growth(value: float) -> float:
     # 0% => 50 pkt, +5% => 100 pkt, -5% => 0 pkt
     return _clamp(50.0 + value * 10.0, 0.0, 100.0)
+
+
+def _score_debt_to_gdp(value: float) -> float:
+    # 0% długu do PKB => 100 pkt, 150% => 0 pkt
+    return _clamp(100.0 - (value / 150.0) * 100.0, 0.0, 100.0)
 
 
 @lru_cache(maxsize=1024)
@@ -191,18 +197,21 @@ def _calculate_overall_score(
     inflation: float | None,
     gdp_growth: float | None,
     gdp_per_capita_growth: float | None,
+    debt_to_gdp: float | None,
 ) -> float | None:
     weighted_components: list[tuple[float, float]] = []
     if unemployment is not None:
-        weighted_components.append((_score_unemployment(unemployment), 0.30))
+        weighted_components.append((_score_unemployment(unemployment), 0.22))
     if inflation is not None:
-        weighted_components.append((_score_inflation(inflation), 0.25))
+        weighted_components.append((_score_inflation(inflation), 0.20))
     if gdp_growth is not None:
-        weighted_components.append((_score_gdp_growth(gdp_growth), 0.30))
+        weighted_components.append((_score_gdp_growth(gdp_growth), 0.23))
     if gdp_per_capita_growth is not None:
         weighted_components.append(
             (_score_gdp_per_capita_growth(gdp_per_capita_growth), 0.15)
         )
+    if debt_to_gdp is not None:
+        weighted_components.append((_score_debt_to_gdp(debt_to_gdp), 0.20))
     if not weighted_components:
         return None
     total_weight = sum(weight for _, weight in weighted_components)
@@ -249,6 +258,7 @@ class EconomicIndicatorsService:
             gdp_pc_growth = _fetch_yearly_indicator(
                 country_code, INDICATOR_GDP_PC_GROWTH
             )
+            debt_to_gdp = _fetch_yearly_indicator(country_code, INDICATOR_DEBT_TO_GDP)
 
             values: list[dict[str, object]] = []
             for month_label in self._months:
@@ -256,11 +266,13 @@ class EconomicIndicatorsService:
                 inflation_value = _monthly_from_yearly(inflation, month_label)
                 gdp_growth_value = _monthly_from_yearly(gdp_growth, month_label)
                 gdp_pc_growth_value = _monthly_from_yearly(gdp_pc_growth, month_label)
+                debt_to_gdp_value = _monthly_from_yearly(debt_to_gdp, month_label)
                 overall_score = _calculate_overall_score(
                     unemployment=unemployment_value,
                     inflation=inflation_value,
                     gdp_growth=gdp_growth_value,
                     gdp_per_capita_growth=gdp_pc_growth_value,
+                    debt_to_gdp=debt_to_gdp_value,
                 )
                 if overall_score is None:
                     continue
@@ -287,6 +299,11 @@ class EconomicIndicatorsService:
                             "gdp_per_capita_growth_rate": (
                                 round(gdp_pc_growth_value, 3)
                                 if gdp_pc_growth_value is not None
+                                else None
+                            ),
+                            "debt_to_gdp_rate": (
+                                round(debt_to_gdp_value, 3)
+                                if debt_to_gdp_value is not None
                                 else None
                             ),
                         },

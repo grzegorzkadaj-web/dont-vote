@@ -342,8 +342,8 @@ def get_economic_overall_indicator(
         months=service.months,
         methodology=(
             "Wskaźnik 0–100 wyliczany miesięcznie na podstawie interpolowanych danych rocznych: "
-            "bezrobocie (30%), inflacja CPI (25%), wzrost PKB realny (30%), "
-            "wzrost PKB per capita (15%)."
+            "bezrobocie (22%), inflacja CPI (20%), wzrost PKB realny (23%), "
+            "wzrost PKB per capita (15%), dług publiczny do PKB (20%)."
         ),
         available_countries=service.list_supported_countries(),
         countries=country_series,

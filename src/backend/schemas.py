@@ -218,6 +218,7 @@ class EconomicMonthlyComponents(BaseModel):
     inflation_rate: float | None = None
     gdp_growth_rate: float | None = None
     gdp_per_capita_growth_rate: float | None = None
+    debt_to_gdp_rate: float | None = None
 
 
 class EconomicMonthlyPoint(BaseModel):
