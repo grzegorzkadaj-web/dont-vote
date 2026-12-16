@@ -252,6 +252,16 @@ const readErrorDetail = async (
   return fallbackMessage;
 };
 
+const isNetworkFetchError = (error: unknown): boolean => {
+  if (!(error instanceof Error)) return false;
+  const message = error.message.toLowerCase();
+  return (
+    error instanceof TypeError ||
+    message.includes("failed to fetch") ||
+    message.includes("networkerror")
+  );
+};
+
 const pollQuestions: PollQuestion[] = [
   {
     id: "social-spending",
@@ -432,17 +442,39 @@ export default function HomePage() {
       const params = new URLSearchParams({
         countries: missingCodes.join(",")
       });
-      const response = await fetch(
-        buildApiUrl(`/api/indicators/economic-overall?${params.toString()}`)
+      const requestUrl = buildApiUrl(
+        `/api/indicators/economic-overall?${params.toString()}`
       );
-      if (!response.ok) {
-        const detail = await readErrorDetail(
-          response,
-          "Nie udało się pobrać wskaźników ekonomicznych."
-        );
-        throw new Error(detail);
+
+      let data: EconomicOverallResponse | null = null;
+      let lastError: unknown = null;
+      const maxAttempts = 3;
+
+      for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+        try {
+          const response = await fetch(requestUrl, { cache: "no-store" });
+          if (!response.ok) {
+            const detail = await readErrorDetail(
+              response,
+              "Nie udało się pobrać wskaźników ekonomicznych."
+            );
+            throw new Error(detail);
+          }
+          data = (await response.json()) as EconomicOverallResponse;
+          break;
+        } catch (error) {
+          lastError = error;
+          if (!isNetworkFetchError(error) || attempt === maxAttempts) {
+            throw error;
+          }
+          await new Promise((resolve) => setTimeout(resolve, attempt * 400));
+        }
       }
-      const data = (await response.json()) as EconomicOverallResponse;
+
+      if (!data) {
+        throw lastError ?? new Error("Nie udało się pobrać danych wskaźników.");
+      }
+
       setEconomicData((previous) => {
         if (!previous) {
           return data;
@@ -479,11 +511,17 @@ export default function HomePage() {
       const nextSelected = codesToFetch.filter((code) => availableCodes.has(code));
       setSelectedEconomicCountries(nextSelected);
     } catch (err) {
-      setEconomicError(
-        err instanceof Error
-          ? err.message
-          : "Błąd pobierania danych wskaźników ekonomicznych."
-      );
+      if (isNetworkFetchError(err)) {
+        setEconomicError(
+          "Błąd połączenia z serwerem wskaźników. Spróbuj ponownie za chwilę."
+        );
+      } else {
+        setEconomicError(
+          err instanceof Error
+            ? err.message
+            : "Błąd pobierania danych wskaźników ekonomicznych."
+        );
+      }
     } finally {
       setEconomicLoading(false);
       economicRequestLockRef.current = false;
