@@ -215,6 +215,102 @@ p {
   margin-bottom: 10px;
 }
 
+.economic-controls {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin: 14px 0 10px;
+  flex-wrap: wrap;
+}
+
+.economic-country-search {
+  flex: 1;
+  min-width: 240px;
+}
+
+.economic-country-picker {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  max-height: 220px;
+  overflow: auto;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-soft);
+}
+
+.economic-country-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.9rem;
+}
+
+.economic-chart-wrap {
+  margin-top: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+  background: #ffffff;
+}
+
+.economic-svg-chart {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.economic-plot-bg {
+  fill: #f8fafc;
+}
+
+.economic-grid-line {
+  stroke: #e2e8f0;
+  stroke-width: 1;
+}
+
+.economic-grid-line.vertical {
+  stroke-dasharray: 4 4;
+}
+
+.economic-axis-text {
+  fill: #64748b;
+  font-size: 11px;
+}
+
+.economic-legend {
+  margin-top: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.economic-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.86rem;
+  color: #0f172a;
+}
+
+.economic-legend-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  display: inline-block;
+}
+
+.economic-chart-empty {
+  margin-top: 14px;
+  border: 1px dashed var(--line);
+  border-radius: 10px;
+  padding: 22px;
+  color: var(--muted);
+  text-align: center;
+  background: var(--surface-soft);
+}
+
 input[type="text"] {
   width: 100%;
   border: 1px solid #cfd7e3;

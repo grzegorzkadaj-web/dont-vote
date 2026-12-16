@@ -14,6 +14,7 @@ from src.backend.database import (
     init_db,
     save_contact_submission,
 )
+from src.backend.economic_indicators import EconomicIndicatorsService
 from src.backend.parties import PARTY_CONFIGS, load_calculated_positions
 from src.backend.rag import RAGService
 from src.backend.schemas import (
@@ -25,6 +26,7 @@ from src.backend.schemas import (
     DeputyDossierResponse,
     DeputyListItem,
     DeputyPublicInfo,
+    EconomicOverallResponse,
     FeedbackRequest,
     PartyOverview,
     PoliticianOpinionFinding,
@@ -82,6 +84,11 @@ def get_sejm_voting_service() -> SejmVotingService:
 @lru_cache(maxsize=1)
 def get_tavily_deputy_service() -> TavilyDeputyService:
     return TavilyDeputyService()
+
+
+@lru_cache(maxsize=1)
+def get_economic_indicators_service() -> EconomicIndicatorsService:
+    return EconomicIndicatorsService()
 
 
 @app.get("/health")
@@ -311,6 +318,36 @@ def get_politician_position(deputy_id: int) -> PoliticianPosition:
             detail="Brak obliczonej pozycji dla tego posła w bazie danych.",
         )
     return PoliticianPosition(**pos)
+
+
+@app.get(
+    "/api/indicators/economic-overall",
+    response_model=EconomicOverallResponse,
+)
+def get_economic_overall_indicator(
+    countries: str = Query(
+        "PL",
+        description="Lista kodów ISO2 rozdzielonych przecinkiem, np. PL,DE,FR",
+    ),
+) -> EconomicOverallResponse:
+    service = get_economic_indicators_service()
+    selected_country_codes = [
+        code.strip().upper() for code in countries.split(",") if code.strip()
+    ]
+    country_series = service.get_overall_economic_level(selected_country_codes)
+
+    return EconomicOverallResponse(
+        indicator="overall_economic_level",
+        unit="index_0_100",
+        months=service.months,
+        methodology=(
+            "Wskaźnik 0–100 wyliczany miesięcznie na podstawie interpolowanych danych rocznych: "
+            "bezrobocie (30%), inflacja CPI (25%), wzrost PKB realny (30%), "
+            "wzrost PKB per capita (15%)."
+        ),
+        available_countries=service.list_supported_countries(),
+        countries=country_series,
+    )
 
 
 @app.post("/api/contact", response_model=ContactSubmissionResponse)

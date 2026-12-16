@@ -205,3 +205,38 @@ class PoliticianPosition(BaseModel):
     worldview_description: str
     voting_details: list[PoliticianVotingDetail] = Field(default_factory=list)
     calculated_at: str
+
+
+class EconomicCountryOption(BaseModel):
+    code: str
+    name: str
+    region: str
+
+
+class EconomicMonthlyComponents(BaseModel):
+    unemployment_rate: float | None = None
+    inflation_rate: float | None = None
+    gdp_growth_rate: float | None = None
+    gdp_per_capita_growth_rate: float | None = None
+
+
+class EconomicMonthlyPoint(BaseModel):
+    month: str
+    value: float
+    components: EconomicMonthlyComponents
+
+
+class EconomicCountrySeries(BaseModel):
+    country_code: str
+    country_name: str
+    region: str
+    values: list[EconomicMonthlyPoint] = Field(default_factory=list)
+
+
+class EconomicOverallResponse(BaseModel):
+    indicator: str
+    unit: str
+    months: list[str]
+    methodology: str
+    available_countries: list[EconomicCountryOption] = Field(default_factory=list)
+    countries: list[EconomicCountrySeries] = Field(default_factory=list)

@@ -184,7 +184,40 @@ type PoliticianPosition = {
   calculated_at: string;
 };
 
-type TabKey = "position" | "politicians" | "question" | "poll" | "votings" | "dossier" | "politicians-opinions";
+type EconomicCountryOption = {
+  code: string;
+  name: string;
+  region: string;
+};
+
+type EconomicMonthlyPoint = {
+  month: string;
+  value: number;
+  components: {
+    unemployment_rate: number | null;
+    inflation_rate: number | null;
+    gdp_growth_rate: number | null;
+    gdp_per_capita_growth_rate: number | null;
+  };
+};
+
+type EconomicCountrySeries = {
+  country_code: string;
+  country_name: string;
+  region: string;
+  values: EconomicMonthlyPoint[];
+};
+
+type EconomicOverallResponse = {
+  indicator: string;
+  unit: string;
+  months: string[];
+  methodology: string;
+  available_countries: EconomicCountryOption[];
+  countries: EconomicCountrySeries[];
+};
+
+type TabKey = "position" | "politicians" | "question" | "poll" | "votings" | "dossier" | "politicians-opinions" | "indicators";
 
 const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL ?? "http://localhost:8000";
 
@@ -283,6 +316,17 @@ const sampleVotingTopics = [
   "Obronność"
 ];
 
+const economicChartColors = [
+  "#1d4ed8",
+  "#dc2626",
+  "#059669",
+  "#7c3aed",
+  "#ea580c",
+  "#0891b2",
+  "#be185d",
+  "#65a30d"
+];
+
 export default function HomePage() {
   const [question, setQuestion] = useState("Co partie mówią o ochronie zdrowia?");
   const [parties, setParties] = useState<PartyOverview[]>([]);
@@ -326,6 +370,11 @@ export default function HomePage() {
   const [politicianSearchQuery, setPoliticianSearchQuery] = useState("");
   const [politicianClubFilter, setPoliticianClubFilter] = useState<string>("ALL");
   const [expandedVotingDetailsMpId, setExpandedVotingDetailsMpId] = useState<number | null>(null);
+  const [economicLoading, setEconomicLoading] = useState(false);
+  const [economicError, setEconomicError] = useState<string | null>(null);
+  const [economicData, setEconomicData] = useState<EconomicOverallResponse | null>(null);
+  const [economicCountryQuery, setEconomicCountryQuery] = useState("");
+  const [selectedEconomicCountries, setSelectedEconomicCountries] = useState<string[]>(["PL"]);
 
   const loadPoliticianPositions = async () => {
     if (politicians.length > 0 || politiciansLoading) return;
@@ -358,11 +407,54 @@ export default function HomePage() {
     }
   };
 
+  const loadEconomicOverallIndicator = async (countryCodes: string[]) => {
+    const normalizedCodes = Array.from(
+      new Set(countryCodes.map((code) => code.trim().toUpperCase()).filter(Boolean))
+    );
+    const codesToFetch = normalizedCodes.length > 0 ? normalizedCodes : ["PL"];
+    setEconomicLoading(true);
+    setEconomicError(null);
+    try {
+      const params = new URLSearchParams({
+        countries: codesToFetch.join(",")
+      });
+      const response = await fetch(
+        buildApiUrl(`/api/indicators/economic-overall?${params.toString()}`)
+      );
+      if (!response.ok) {
+        const detail = await readErrorDetail(
+          response,
+          "Nie udało się pobrać wskaźników ekonomicznych."
+        );
+        throw new Error(detail);
+      }
+      const data = (await response.json()) as EconomicOverallResponse;
+      setEconomicData(data);
+      const validFetchedCodes = new Set(data.countries.map((country) => country.country_code));
+      const nextSelected = codesToFetch.filter((code) => validFetchedCodes.has(code));
+      setSelectedEconomicCountries(nextSelected.length > 0 ? nextSelected : ["PL"]);
+    } catch (err) {
+      setEconomicError(
+        err instanceof Error
+          ? err.message
+          : "Błąd pobierania danych wskaźników ekonomicznych."
+      );
+    } finally {
+      setEconomicLoading(false);
+    }
+  };
+
   useEffect(() => {
     if (activeTab === "politicians") {
       void loadPoliticianPositions();
     }
   }, [activeTab]);
+
+  useEffect(() => {
+    if (activeTab === "indicators" && !economicData && !economicLoading) {
+      void loadEconomicOverallIndicator(selectedEconomicCountries);
+    }
+  }, [activeTab, economicData, economicLoading, selectedEconomicCountries]);
 
   useEffect(() => {
     void fetch(buildApiUrl("/api/parties"))
@@ -714,6 +806,138 @@ export default function HomePage() {
     return politicians.filter((p) => idSet.has(p.deputy_id));
   }, [politicians, selectedPoliticianIds]);
 
+  const economicCountryOptions = useMemo(() => {
+    if (!economicData) return [];
+    const query = economicCountryQuery.trim().toLowerCase();
+    return economicData.available_countries.filter((country) => {
+      if (!query) return true;
+      return (
+        country.name.toLowerCase().includes(query) ||
+        country.code.toLowerCase().includes(query)
+      );
+    });
+  }, [economicCountryQuery, economicData]);
+
+  const economicSeriesByCountryCode = useMemo(() => {
+    const seriesMap = new Map<string, EconomicCountrySeries>();
+    for (const country of economicData?.countries ?? []) {
+      seriesMap.set(country.country_code, country);
+    }
+    return seriesMap;
+  }, [economicData]);
+
+  const economicChartSeries = useMemo(() => {
+    return selectedEconomicCountries
+      .map((countryCode) => economicSeriesByCountryCode.get(countryCode))
+      .filter((country): country is EconomicCountrySeries => Boolean(country))
+      .map((country, index) => ({
+        ...country,
+        color: economicChartColors[index % economicChartColors.length]
+      }));
+  }, [economicSeriesByCountryCode, selectedEconomicCountries]);
+
+  const toggleEconomicCountry = (countryCode: string) => {
+    setSelectedEconomicCountries((prev) =>
+      prev.includes(countryCode)
+        ? prev.filter((code) => code !== countryCode)
+        : [...prev, countryCode]
+    );
+  };
+
+  const economicIndicatorChart = (() => {
+    if (!economicData || economicChartSeries.length === 0) {
+      return (
+        <div className="economic-chart-empty">
+          Zaznacz co najmniej jeden kraj i kliknij „Pokaż wskaźnik”.
+        </div>
+      );
+    }
+
+    const firstSeries = economicChartSeries[0];
+    const monthCount = firstSeries.values.length;
+    if (monthCount === 0) {
+      return <div className="economic-chart-empty">Brak danych dla wybranych krajów.</div>;
+    }
+
+    const chartWidth = 1000;
+    const chartHeight = 420;
+    const marginLeft = 52;
+    const marginRight = 16;
+    const marginTop = 16;
+    const marginBottom = 34;
+    const plotWidth = chartWidth - marginLeft - marginRight;
+    const plotHeight = chartHeight - marginTop - marginBottom;
+
+    const xAt = (index: number) =>
+      marginLeft + (index / Math.max(monthCount - 1, 1)) * plotWidth;
+    const yAt = (value: number) => marginTop + (1 - value / 100) * plotHeight;
+
+    const yTicks = [0, 20, 40, 60, 80, 100];
+    const xTicks = [0, 48, 96, 144, 192, monthCount - 1].filter(
+      (tick, index, all) => all.indexOf(tick) === index && tick < monthCount
+    );
+
+    return (
+      <div className="economic-chart-wrap">
+        <svg
+          className="economic-svg-chart"
+          viewBox={`0 0 ${chartWidth} ${chartHeight}`}
+          role="img"
+          aria-label="Wykres wskaźnika poziomu ekonomicznego państw"
+        >
+          <rect x={marginLeft} y={marginTop} width={plotWidth} height={plotHeight} className="economic-plot-bg" />
+
+          {yTicks.map((tick) => (
+            <g key={`y-${tick}`}>
+              <line
+                x1={marginLeft}
+                x2={chartWidth - marginRight}
+                y1={yAt(tick)}
+                y2={yAt(tick)}
+                className="economic-grid-line"
+              />
+              <text x={marginLeft - 8} y={yAt(tick) + 4} className="economic-axis-text">
+                {tick}
+              </text>
+            </g>
+          ))}
+
+          {xTicks.map((tick) => (
+            <g key={`x-${tick}`}>
+              <line
+                x1={xAt(tick)}
+                x2={xAt(tick)}
+                y1={marginTop}
+                y2={chartHeight - marginBottom}
+                className="economic-grid-line vertical"
+              />
+              <text x={xAt(tick)} y={chartHeight - 10} textAnchor="middle" className="economic-axis-text">
+                {firstSeries.values[tick]?.month ?? ""}
+              </text>
+            </g>
+          ))}
+
+          {economicChartSeries.map((country) => {
+            const points = country.values
+              .map((point, index) => `${xAt(index)},${yAt(point.value)}`)
+              .join(" ");
+            return (
+              <polyline
+                key={`economic-line-${country.country_code}`}
+                points={points}
+                fill="none"
+                stroke={country.color}
+                strokeWidth={2.2}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            );
+          })}
+        </svg>
+      </div>
+    );
+  })();
+
   const politicalSceneChart = (
     <>
       <p className="muted axis-legend">
@@ -817,6 +1041,15 @@ export default function HomePage() {
             onClick={() => setActiveTab("votings")}
           >
             Głosowania
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "indicators"}
+            className={`tab-button ${activeTab === "indicators" ? "active" : ""}`}
+            onClick={() => setActiveTab("indicators")}
+          >
+            Wskaźniki
           </button>
           <button
             type="button"
@@ -1222,6 +1455,76 @@ export default function HomePage() {
             <h3>Scena polityczna i Twoja pozycja</h3>
             {politicalSceneChart}
           </div>
+        </section>
+      )}
+
+      {activeTab === "indicators" && (
+        <section className="card section-card">
+          <h2>Wskaźniki</h2>
+          <p className="muted">
+            Ogólny poziom ekonomiczny państwa (0–100), liczony z bezrobocia, inflacji, wzrostu PKB
+            i wzrostu PKB per capita. Wykres pokazuje ostatnie 20 lat w ujęciu miesięcznym.
+            Domyślnie zaznaczona jest Polska.
+          </p>
+
+          <div className="economic-controls">
+            <input
+              type="text"
+              placeholder="Szukaj kraju (np. Polska, DE, Japonia)..."
+              value={economicCountryQuery}
+              onChange={(e) => setEconomicCountryQuery(e.target.value)}
+              className="economic-country-search"
+            />
+            <button
+              type="button"
+              className="secondary"
+              disabled={economicLoading || selectedEconomicCountries.length === 0}
+              onClick={() => void loadEconomicOverallIndicator(selectedEconomicCountries)}
+            >
+              {economicLoading ? "Ładowanie..." : "Pokaż wskaźnik"}
+            </button>
+          </div>
+
+          <div className="economic-country-picker">
+            {(economicCountryOptions.length > 0
+              ? economicCountryOptions
+              : economicData?.available_countries ?? []
+            ).map((country) => (
+              <label key={`economic-country-${country.code}`} className="economic-country-option">
+                <input
+                  type="checkbox"
+                  checked={selectedEconomicCountries.includes(country.code)}
+                  onChange={() => toggleEconomicCountry(country.code)}
+                />
+                <span>
+                  {country.name} ({country.code})
+                </span>
+              </label>
+            ))}
+          </div>
+
+          {economicError && (
+            <div className="error-card">
+              <strong>Błąd:</strong> {economicError}
+            </div>
+          )}
+
+          {economicIndicatorChart}
+
+          <div className="economic-legend">
+            {economicChartSeries.map((country) => (
+              <span key={`economic-legend-${country.country_code}`} className="economic-legend-item">
+                <span
+                  className="economic-legend-dot"
+                  style={{ backgroundColor: country.color }}
+                  aria-hidden
+                />
+                {country.country_name}
+              </span>
+            ))}
+          </div>
+
+          {economicData?.methodology && <p className="muted">{economicData.methodology}</p>}
         </section>
       )}
 
