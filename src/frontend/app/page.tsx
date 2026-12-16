@@ -1023,9 +1023,10 @@ export default function HomePage() {
                 />
                 <circle cx={endX} cy={endY} r={3.5} fill={country.color} />
                 <text
-                  x={Math.min(endX + 8, chartWidth - marginRight - 4)}
+                  x={Math.max(endX - 8, marginLeft + 4)}
                   y={endY - 6}
                   className="economic-line-end-label"
+                  textAnchor="end"
                 >
                   {country.country_name}: {lastPoint.value.toFixed(1)}
                 </text>
