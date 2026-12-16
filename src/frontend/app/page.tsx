@@ -1007,16 +1007,29 @@ export default function HomePage() {
             const points = country.values
               .map((point, index) => `${xAt(index)},${yAt(point.value)}`)
               .join(" ");
+            const lastIndex = country.values.length - 1;
+            const lastPoint = country.values[lastIndex];
+            const endX = xAt(lastIndex);
+            const endY = yAt(lastPoint.value);
             return (
-              <polyline
-                key={`economic-line-${country.country_code}`}
-                points={points}
-                fill="none"
-                stroke={country.color}
-                strokeWidth={2.2}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
+              <g key={`economic-line-${country.country_code}`}>
+                <polyline
+                  points={points}
+                  fill="none"
+                  stroke={country.color}
+                  strokeWidth={2.2}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <circle cx={endX} cy={endY} r={3.5} fill={country.color} />
+                <text
+                  x={Math.min(endX + 8, chartWidth - marginRight - 4)}
+                  y={endY - 6}
+                  className="economic-line-end-label"
+                >
+                  {country.country_name}: {lastPoint.value.toFixed(1)}
+                </text>
+              </g>
             );
           })}
         </svg>
