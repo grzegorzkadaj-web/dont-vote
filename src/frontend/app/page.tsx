@@ -412,11 +412,21 @@ export default function HomePage() {
       new Set(countryCodes.map((code) => code.trim().toUpperCase()).filter(Boolean))
     );
     const codesToFetch = normalizedCodes.length > 0 ? normalizedCodes : ["PL"];
+    const alreadyLoadedCodes = new Set(
+      (economicData?.countries ?? []).map((country) => country.country_code)
+    );
+    const missingCodes = codesToFetch.filter((code) => !alreadyLoadedCodes.has(code));
+
+    if (missingCodes.length === 0) {
+      setSelectedEconomicCountries(codesToFetch);
+      return;
+    }
+
     setEconomicLoading(true);
     setEconomicError(null);
     try {
       const params = new URLSearchParams({
-        countries: codesToFetch.join(",")
+        countries: missingCodes.join(",")
       });
       const response = await fetch(
         buildApiUrl(`/api/indicators/economic-overall?${params.toString()}`)
@@ -429,10 +439,41 @@ export default function HomePage() {
         throw new Error(detail);
       }
       const data = (await response.json()) as EconomicOverallResponse;
-      setEconomicData(data);
-      const validFetchedCodes = new Set(data.countries.map((country) => country.country_code));
-      const nextSelected = codesToFetch.filter((code) => validFetchedCodes.has(code));
-      setSelectedEconomicCountries(nextSelected.length > 0 ? nextSelected : ["PL"]);
+      setEconomicData((previous) => {
+        if (!previous) {
+          return data;
+        }
+
+        const mergedCountries = new Map<string, EconomicCountrySeries>();
+        for (const country of previous.countries) {
+          mergedCountries.set(country.country_code, country);
+        }
+        for (const country of data.countries) {
+          mergedCountries.set(country.country_code, country);
+        }
+
+        return {
+          ...previous,
+          indicator: data.indicator,
+          unit: data.unit,
+          months: data.months,
+          methodology: data.methodology,
+          available_countries:
+            previous.available_countries.length > 0
+              ? previous.available_countries
+              : data.available_countries,
+          countries: Array.from(mergedCountries.values())
+        };
+      });
+
+      const availableCodes = new Set(
+        [
+          ...(economicData?.countries ?? []).map((country) => country.country_code),
+          ...data.countries.map((country) => country.country_code)
+        ]
+      );
+      const nextSelected = codesToFetch.filter((code) => availableCodes.has(code));
+      setSelectedEconomicCountries(nextSelected);
     } catch (err) {
       setEconomicError(
         err instanceof Error
@@ -837,18 +878,26 @@ export default function HomePage() {
   }, [economicSeriesByCountryCode, selectedEconomicCountries]);
 
   const toggleEconomicCountry = (countryCode: string) => {
-    setSelectedEconomicCountries((prev) =>
-      prev.includes(countryCode)
+    if (economicLoading) return;
+
+    setSelectedEconomicCountries((prev) => {
+      const next = prev.includes(countryCode)
         ? prev.filter((code) => code !== countryCode)
-        : [...prev, countryCode]
-    );
+        : [...prev, countryCode];
+
+      if (next.length > 0) {
+        void loadEconomicOverallIndicator(next);
+      }
+
+      return next;
+    });
   };
 
   const economicIndicatorChart = (() => {
     if (!economicData || economicChartSeries.length === 0) {
       return (
         <div className="economic-chart-empty">
-          Zaznacz co najmniej jeden kraj i kliknij „Pokaż wskaźnik”.
+          Zaznacz co najmniej jeden kraj, aby zobaczyć wykres.
         </div>
       );
     }
@@ -1474,18 +1523,12 @@ export default function HomePage() {
               value={economicCountryQuery}
               onChange={(e) => setEconomicCountryQuery(e.target.value)}
               className="economic-country-search"
+              disabled={economicLoading}
             />
-            <button
-              type="button"
-              className="secondary"
-              disabled={economicLoading || selectedEconomicCountries.length === 0}
-              onClick={() => void loadEconomicOverallIndicator(selectedEconomicCountries)}
-            >
-              {economicLoading ? "Ładowanie..." : "Pokaż wskaźnik"}
-            </button>
+            {economicLoading && <span className="muted">Ładowanie danych...</span>}
           </div>
 
-          <div className="economic-country-picker">
+          <fieldset className="economic-country-picker" disabled={economicLoading}>
             {(economicCountryOptions.length > 0
               ? economicCountryOptions
               : economicData?.available_countries ?? []
@@ -1501,7 +1544,7 @@ export default function HomePage() {
                 </span>
               </label>
             ))}
-          </div>
+          </fieldset>
 
           {economicError && (
             <div className="error-card">
