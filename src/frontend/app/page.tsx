@@ -1608,6 +1608,11 @@ export default function HomePage() {
             Źródła danych: World Bank Open Data API (wskaźniki: bezrobocie, inflacja CPI, wzrost
             PKB, wzrost PKB per capita, dług publiczny/PKB).
           </p>
+          <p className="muted">
+            Sposób liczenia wskaźnika (0–100): 22% bezrobocie + 20% inflacja CPI + 23% wzrost PKB
+            + 15% wzrost PKB per capita + 20% dług publiczny/PKB (po normalizacji każdej składowej
+            do skali 0–100).
+          </p>
           {economicData?.methodology && <p className="muted">{economicData.methodology}</p>}
         </section>
       )}
