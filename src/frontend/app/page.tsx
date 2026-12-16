@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 
 type PartyOverview = {
   key: string;
@@ -375,6 +375,7 @@ export default function HomePage() {
   const [economicData, setEconomicData] = useState<EconomicOverallResponse | null>(null);
   const [economicCountryQuery, setEconomicCountryQuery] = useState("");
   const [selectedEconomicCountries, setSelectedEconomicCountries] = useState<string[]>(["PL"]);
+  const economicRequestLockRef = useRef(false);
 
   const loadPoliticianPositions = async () => {
     if (politicians.length > 0 || politiciansLoading) return;
@@ -408,6 +409,8 @@ export default function HomePage() {
   };
 
   const loadEconomicOverallIndicator = async (countryCodes: string[]) => {
+    if (economicRequestLockRef.current) return;
+
     const normalizedCodes = Array.from(
       new Set(countryCodes.map((code) => code.trim().toUpperCase()).filter(Boolean))
     );
@@ -418,10 +421,10 @@ export default function HomePage() {
     const missingCodes = codesToFetch.filter((code) => !alreadyLoadedCodes.has(code));
 
     if (missingCodes.length === 0) {
-      setSelectedEconomicCountries(codesToFetch);
       return;
     }
 
+    economicRequestLockRef.current = true;
     setEconomicLoading(true);
     setEconomicError(null);
     try {
@@ -482,6 +485,7 @@ export default function HomePage() {
       );
     } finally {
       setEconomicLoading(false);
+      economicRequestLockRef.current = false;
     }
   };
 
@@ -492,10 +496,10 @@ export default function HomePage() {
   }, [activeTab]);
 
   useEffect(() => {
-    if (activeTab === "indicators" && !economicData && !economicLoading) {
-      void loadEconomicOverallIndicator(selectedEconomicCountries);
-    }
-  }, [activeTab, economicData, economicLoading, selectedEconomicCountries]);
+    if (activeTab !== "indicators") return;
+    if (selectedEconomicCountries.length === 0) return;
+    void loadEconomicOverallIndicator(selectedEconomicCountries);
+  }, [activeTab, selectedEconomicCountries]);
 
   useEffect(() => {
     void fetch(buildApiUrl("/api/parties"))
@@ -880,17 +884,11 @@ export default function HomePage() {
   const toggleEconomicCountry = (countryCode: string) => {
     if (economicLoading) return;
 
-    setSelectedEconomicCountries((prev) => {
-      const next = prev.includes(countryCode)
+    setSelectedEconomicCountries((prev) =>
+      prev.includes(countryCode)
         ? prev.filter((code) => code !== countryCode)
-        : [...prev, countryCode];
-
-      if (next.length > 0) {
-        void loadEconomicOverallIndicator(next);
-      }
-
-      return next;
-    });
+        : [...prev, countryCode]
+    );
   };
 
   const economicIndicatorChart = (() => {
