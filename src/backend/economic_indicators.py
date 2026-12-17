@@ -1,4 +1,5 @@
 import json
+import time
 import urllib.request
 from dataclasses import dataclass
 from datetime import datetime
@@ -87,8 +88,17 @@ def _http_get_json(url: str, timeout: float = 25.0) -> object:
             "Accept": "application/json",
         },
     )
-    with urllib.request.urlopen(req, timeout=timeout) as response:
-        return json.loads(response.read().decode("utf-8"))
+    last_error: Exception | None = None
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as response:
+                return json.loads(response.read().decode("utf-8"))
+        except Exception as exc:
+            last_error = exc
+            time.sleep(0.35 * (attempt + 1))
+    if last_error is None:
+        raise RuntimeError("Unknown HTTP error")
+    raise last_error
 
 
 @lru_cache(maxsize=1)
@@ -180,7 +190,10 @@ def _fetch_yearly_indicator(country_code: str, indicator_code: str) -> dict[int,
         f"{WORLD_BANK_API_BASE}/country/{country_code}/indicator/{indicator_code}"
         "?format=json&per_page=200"
     )
-    data = _http_get_json(url)
+    try:
+        data = _http_get_json(url)
+    except Exception:
+        return {}
     if not isinstance(data, list) or len(data) < 2 or not isinstance(data[1], list):
         return {}
     values: dict[int, float] = {}
