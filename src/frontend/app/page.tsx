@@ -262,6 +262,9 @@ const isNetworkFetchError = (error: unknown): boolean => {
   );
 };
 
+const isAbortError = (error: unknown): boolean =>
+  error instanceof DOMException && error.name === "AbortError";
+
 const pollQuestions: PollQuestion[] = [
   {
     id: "social-spending",
@@ -386,7 +389,7 @@ export default function HomePage() {
   const [economicData, setEconomicData] = useState<EconomicOverallResponse | null>(null);
   const [economicCountryQuery, setEconomicCountryQuery] = useState("");
   const [selectedEconomicCountries, setSelectedEconomicCountries] = useState<string[]>(["PL"]);
-  const economicRequestLockRef = useRef(false);
+  const economicAbortControllerRef = useRef<AbortController | null>(null);
 
   const loadPoliticianPositions = async () => {
     if (politicians.length > 0 || politiciansLoading) return;
@@ -420,7 +423,9 @@ export default function HomePage() {
   };
 
   const loadEconomicOverallIndicator = async (countryCodes: string[]) => {
-    if (economicRequestLockRef.current) return;
+    economicAbortControllerRef.current?.abort();
+    const abortController = new AbortController();
+    economicAbortControllerRef.current = abortController;
 
     const normalizedCodes = Array.from(
       new Set(countryCodes.map((code) => code.trim().toUpperCase()).filter(Boolean))
@@ -435,7 +440,6 @@ export default function HomePage() {
       return;
     }
 
-    economicRequestLockRef.current = true;
     setEconomicLoading(true);
     setEconomicError(null);
     try {
@@ -452,7 +456,10 @@ export default function HomePage() {
 
       for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
         try {
-          const response = await fetch(requestUrl, { cache: "no-store" });
+          const response = await fetch(requestUrl, {
+            cache: "no-store",
+            signal: abortController.signal
+          });
           if (!response.ok) {
             const detail = await readErrorDetail(
               response,
@@ -501,16 +508,10 @@ export default function HomePage() {
           countries: Array.from(mergedCountries.values())
         };
       });
-
-      const availableCodes = new Set(
-        [
-          ...(economicData?.countries ?? []).map((country) => country.country_code),
-          ...data.countries.map((country) => country.country_code)
-        ]
-      );
-      const nextSelected = codesToFetch.filter((code) => availableCodes.has(code));
-      setSelectedEconomicCountries(nextSelected);
     } catch (err) {
+      if (isAbortError(err)) {
+        return;
+      }
       if (isNetworkFetchError(err)) {
         setEconomicError(
           "Błąd połączenia z serwerem wskaźników. Spróbuj ponownie za chwilę."
@@ -524,7 +525,9 @@ export default function HomePage() {
       }
     } finally {
       setEconomicLoading(false);
-      economicRequestLockRef.current = false;
+      if (economicAbortControllerRef.current === abortController) {
+        economicAbortControllerRef.current = null;
+      }
     }
   };
 
@@ -537,8 +540,19 @@ export default function HomePage() {
   useEffect(() => {
     if (activeTab !== "indicators") return;
     if (selectedEconomicCountries.length === 0) return;
-    void loadEconomicOverallIndicator(selectedEconomicCountries);
+    const timerId = window.setTimeout(() => {
+      void loadEconomicOverallIndicator(selectedEconomicCountries);
+    }, 250);
+    return () => {
+      window.clearTimeout(timerId);
+    };
   }, [activeTab, selectedEconomicCountries]);
+
+  useEffect(() => {
+    return () => {
+      economicAbortControllerRef.current?.abort();
+    };
+  }, []);
 
   useEffect(() => {
     void fetch(buildApiUrl("/api/parties"))
