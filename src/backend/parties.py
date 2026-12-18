@@ -3,7 +3,15 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-PartyKey = Literal["po", "kkp", "konfederacja", "razem", "psl", "pis"]
+PartyKey = Literal[
+    "po",
+    "kkp",
+    "konfederacja",
+    "razem",
+    "psl",
+    "pis",
+    "ruch_narodowy",
+]
 
 
 @dataclass(frozen=True)
@@ -70,6 +78,15 @@ PARTY_CONFIGS: dict[PartyKey, PartyConfig] = {
         programme_url="https://bip.pis.org.pl/program-partii",
         axis_x=0.8,
         axis_y=0.4,
+        axis_label="narodowo-konserwatywna",
+    ),
+    "ruch_narodowy": PartyConfig(
+        key="ruch_narodowy",
+        display_name="Ruch Narodowy",
+        index_name="parties-ruch-narodowy-index",
+        programme_url="https://ruch-narodowy.pl/#program",
+        axis_x=0.9,
+        axis_y=0.6,
         axis_label="narodowo-konserwatywna",
     ),
 }

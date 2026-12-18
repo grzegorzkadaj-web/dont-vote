@@ -1739,6 +1739,9 @@ export default function HomePage() {
                   aria-hidden
                 />
                 {country.country_name}
+                <span className="economic-legend-help" aria-hidden title={tooltipText}>
+                  ?
+                </span>
               </span>
             );
             })}
