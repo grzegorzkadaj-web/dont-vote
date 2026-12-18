@@ -265,6 +265,110 @@ const isNetworkFetchError = (error: unknown): boolean => {
 const isAbortError = (error: unknown): boolean =>
   error instanceof DOMException && error.name === "AbortError";
 
+const clampEconomicScore = (value: number): number =>
+  Math.max(0, Math.min(100, value));
+
+const scoreUnemployment = (value: number): number =>
+  clampEconomicScore(100 - value * 5);
+
+const scoreInflation = (value: number): number =>
+  clampEconomicScore(100 - Math.abs(value - 2) * 6);
+
+const scoreGdpGrowth = (value: number): number =>
+  clampEconomicScore(50 + value * 8);
+
+const scoreGdpPerCapitaGrowth = (value: number): number =>
+  clampEconomicScore(50 + value * 10);
+
+const scoreDebtToGdp = (value: number): number =>
+  clampEconomicScore(100 - (value / 150) * 100);
+
+const formatRawComponent = (value: number | null): string =>
+  value === null ? "brak danych" : `${value.toFixed(3)}%`;
+
+const buildEconomicCountryTooltip = (country: EconomicCountrySeries): string => {
+  const latestPoint = country.values[country.values.length - 1];
+  if (!latestPoint) {
+    return `${country.country_name} (${country.country_code})\nBrak danych dla wybranego kraju.`;
+  }
+
+  const componentDefinitions: {
+    key: keyof EconomicMonthlyPoint["components"];
+    label: string;
+    weight: number;
+    score: (value: number) => number;
+  }[] = [
+    {
+      key: "unemployment_rate",
+      label: "Bezrobocie",
+      weight: 0.22,
+      score: scoreUnemployment
+    },
+    {
+      key: "inflation_rate",
+      label: "Inflacja CPI",
+      weight: 0.2,
+      score: scoreInflation
+    },
+    {
+      key: "gdp_growth_rate",
+      label: "Wzrost PKB",
+      weight: 0.23,
+      score: scoreGdpGrowth
+    },
+    {
+      key: "gdp_per_capita_growth_rate",
+      label: "Wzrost PKB per capita",
+      weight: 0.15,
+      score: scoreGdpPerCapitaGrowth
+    },
+    {
+      key: "debt_to_gdp_rate",
+      label: "Dług publiczny / PKB",
+      weight: 0.2,
+      score: scoreDebtToGdp
+    }
+  ];
+
+  let weightedSum = 0;
+  let totalWeight = 0;
+  const rawDataLines: string[] = [];
+  const calcLines: string[] = [];
+
+  for (const definition of componentDefinitions) {
+    const rawValue = latestPoint.components[definition.key];
+    rawDataLines.push(`- ${definition.label}: ${formatRawComponent(rawValue)}`);
+    if (rawValue === null) {
+      calcLines.push(`- ${definition.label}: brak danych`);
+      continue;
+    }
+
+    const score = definition.score(rawValue);
+    const weightedValue = score * definition.weight;
+    weightedSum += weightedValue;
+    totalWeight += definition.weight;
+    calcLines.push(
+      `- ${definition.label}: ${score.toFixed(2)} × ${definition.weight.toFixed(2)} = ${weightedValue.toFixed(2)}`
+    );
+  }
+
+  const calculatedScore =
+    totalWeight > 0 ? (weightedSum / totalWeight).toFixed(2) : "brak danych";
+
+  return [
+    `${country.country_name} (${country.country_code})`,
+    `Miesiąc: ${latestPoint.month}`,
+    `Wskaźnik ogólny: ${latestPoint.value.toFixed(2)} / 100`,
+    "",
+    "Surowe dane:",
+    ...rawDataLines,
+    "",
+    "Kalkulacja wskaźnika:",
+    ...calcLines,
+    `= (${weightedSum.toFixed(2)} / ${totalWeight.toFixed(2)}) = ${calculatedScore}`
+  ].join("\n");
+};
+
 const pollQuestions: PollQuestion[] = [
   {
     id: "social-spending",
@@ -1620,8 +1724,15 @@ export default function HomePage() {
           {economicIndicatorChart}
 
           <div className="economic-legend">
-            {economicChartSeries.map((country) => (
-              <span key={`economic-legend-${country.country_code}`} className="economic-legend-item">
+            {economicChartSeries.map((country) => {
+              const tooltipText = buildEconomicCountryTooltip(country);
+              return (
+              <span
+                key={`economic-legend-${country.country_code}`}
+                className="economic-legend-item"
+                title={tooltipText}
+                aria-label={tooltipText}
+              >
                 <span
                   className="economic-legend-dot"
                   style={{ backgroundColor: country.color }}
@@ -1629,7 +1740,8 @@ export default function HomePage() {
                 />
                 {country.country_name}
               </span>
-            ))}
+            );
+            })}
           </div>
 
           <p className="muted">
