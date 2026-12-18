@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-18T12:09:02.854211+00:00",
+  "generated_at": "2026-12-18T12:21:39.833271+00:00",
   "model": "gpt-4o-mini",
   "embeddings_model": "text-embedding-3-small",
   "retrieval_k": 12,
@@ -8,7 +8,7 @@
       "axis_x": -0.3,
       "axis_y": -0.7,
       "axis_label": "lewicowo-progresywna",
-      "justification": "Partia proponuje szereg postulatów społecznych i zdrowotnych, takich jak finansowanie in vitro, podwyższenie zasiłków oraz liberalizację przepisów dotyczących aborcji, co wskazuje na lewicowe i progresywne podejście.",
+      "justification": "Partia proponuje szereg postulatów społecznych i zdrowotnych, takich jak finansowanie in vitro czy podwyższenie zasiłków, co wskazuje na lewicowe podejście, a także wprowadzenie liberalnych rozwiązań światopoglądowych, jak legalizacja aborcji do 12 tygodnia.",
       "source_urls": [
         "C:\\Users\\akid\\AppData\\Local\\Temp\\tmp60xkvqxc.pdf"
       ]
@@ -17,7 +17,7 @@
       "axis_x": 0.8,
       "axis_y": 0.6,
       "axis_label": "prawicowo-konserwatywna",
-      "justification": "Program partii kładzie duży nacisk na wolność gospodarczą, prywatyzację oraz tradycyjne wartości rodzinne i narodowe.",
+      "justification": "Program partii kładzie duży nacisk na wolność gospodarczą, prywatyzację oraz tradycyjne wartości rodzinne, co wskazuje na silne prawicowe i konserwatywne podejście.",
       "source_urls": [
         "C:\\Users\\akid\\AppData\\Local\\Temp\\tmp3lq98irv.pdf"
       ]
@@ -25,8 +25,8 @@
     "konfederacja": {
       "axis_x": 0.8,
       "axis_y": 0.3,
-      "axis_label": "prawicowo-liberalna",
-      "justification": "Partia postuluje proste i niskie podatki oraz ograniczenie biurokracji, co wskazuje na silne nastawienie gospodarcze w kierunku prawicy, ale jednocześnie proponuje reformy w edukacji i zdrowiu, co ma charakter bardziej liberalny niż konserwatywny.",
+      "axis_label": "prawicowo-konserwatywna",
+      "justification": "Partia promuje niskie podatki i ograniczenie biurokracji, co wskazuje na prawicowe podejście gospodarcze, a jednocześnie zachowuje konserwatywne wartości w kwestiach społecznych.",
       "source_urls": [
         "C:\\Users\\akid\\AppData\\Local\\Temp\\tmprvwplib0.pdf"
       ]
@@ -42,18 +42,18 @@
     },
     "psl": {
       "axis_x": -0.2,
-      "axis_y": -0.4,
+      "axis_y": -0.3,
       "axis_label": "centrowo-progresywna",
-      "justification": "Partia promuje wsparcie dla osób z niepełnosprawnościami oraz politykę prorodzinną, co wskazuje na lewicowe podejście społeczne, ale jednocześnie stawia na stabilność gospodarczą i dialog z przedsiębiorcami.",
+      "justification": "Partia kładzie duży nacisk na wsparcie społeczne i reformy dotyczące osób z niepełnosprawnościami, co wskazuje na lewicowe podejście, ale jednocześnie promuje aktywność zawodową i stabilność gospodarczą.",
       "source_urls": [
         "https://www.psl.pl/wp-content/uploads/2023/09/Program-PSL.pdf"
       ]
     },
     "pis": {
       "axis_x": -0.2,
-      "axis_y": 0.6,
-      "axis_label": "konserwatywno-socjalna",
-      "justification": "Partia kładzie duży nacisk na wartości tradycyjne i rodzinne, co wskazuje na konserwatyzm, ale jednocześnie promuje solidarność i sprawiedliwość społeczną.",
+      "axis_y": 0.5,
+      "axis_label": "centrowo-konserwatywna",
+      "justification": "Partia kładzie nacisk na wartości tradycyjne i rodzinne, co wskazuje na konserwatyzm, ale jednocześnie promuje sprawiedliwość społeczną i solidarność, co przesuwa ją w stronę centrum.",
       "source_urls": [
         "https://bip.pis.org.pl/program-partii"
       ]
@@ -65,6 +65,15 @@
       "justification": "Ruch Narodowy łączy elementy lewicowe w zakresie krytyki korupcji i nepotyzmu z konserwatywnym podejściem do wartości narodowych i tradycji.",
       "source_urls": [
         "https://ruch-narodowy.pl/#program"
+      ]
+    },
+    "nowa_nadzieja": {
+      "axis_x": 1.0,
+      "axis_y": 0.5,
+      "axis_label": "prawicowo-konserwatywna",
+      "justification": "Partia opowiada się za wolnym rynkiem, odrzucając socjalizm i etatyzm, a także promuje konserwatywne wartości rodzinne i moralne.",
+      "source_urls": [
+        "C:\\Users\\akid\\AppData\\Local\\Temp\\tmpy52xmem_.pdf"
       ]
     }
   }

@@ -7,6 +7,7 @@ PartyKey = Literal[
     "po",
     "kkp",
     "konfederacja",
+    "nowa_nadzieja",
     "razem",
     "psl",
     "pis",
@@ -52,6 +53,15 @@ PARTY_CONFIGS: dict[PartyKey, PartyConfig] = {
         axis_x=0.7,
         axis_y=0.3,
         axis_label="konserwatywno-liberalna",
+    ),
+    "nowa_nadzieja": PartyConfig(
+        key="nowa_nadzieja",
+        display_name="Nowa Nadzieja",
+        index_name="parties-nowa-nadzieja-index",
+        programme_url="https://www.wolnosc.pl/wp-content/uploads/2026/05/Deklaracja-ideowa.pdf",
+        axis_x=0.0,
+        axis_y=0.0,
+        axis_label="centrowa",
     ),
     "razem": PartyConfig(
         key="razem",
