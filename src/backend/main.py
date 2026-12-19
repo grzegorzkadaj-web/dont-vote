@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from functools import lru_cache
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -47,11 +48,43 @@ from src.backend.security import (
 from src.backend.tavily_enrichment import TavilyDeputyService
 from src.backend.votings import SejmVotingService
 
-allowed_frontend_origins = [
-    origin.strip().rstrip("/")
-    for origin in settings.frontend_origin.split(",")
-    if origin.strip()
-]
+def _build_allowed_frontend_origins(raw_origins: str) -> list[str]:
+    expanded: list[str] = []
+    seen: set[str] = set()
+
+    def add_origin(origin_value: str) -> None:
+        normalized = origin_value.strip().rstrip("/")
+        if not normalized or normalized in seen:
+            return
+        seen.add(normalized)
+        expanded.append(normalized)
+
+    for origin in raw_origins.split(","):
+        normalized = origin.strip().rstrip("/")
+        if not normalized:
+            continue
+
+        add_origin(normalized)
+        parsed = urlsplit(normalized)
+        hostname = parsed.hostname or ""
+
+        if hostname.startswith("www."):
+            mirror_hostname = hostname[4:]
+        elif hostname.count(".") == 1:
+            mirror_hostname = f"www.{hostname}"
+        else:
+            mirror_hostname = ""
+
+        if mirror_hostname:
+            mirror_origin = f"{parsed.scheme}://{mirror_hostname}"
+            if parsed.port is not None:
+                mirror_origin = f"{mirror_origin}:{parsed.port}"
+            add_origin(mirror_origin)
+
+    return expanded
+
+
+allowed_frontend_origins = _build_allowed_frontend_origins(settings.frontend_origin)
 
 
 @asynccontextmanager

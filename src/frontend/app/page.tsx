@@ -742,27 +742,51 @@ export default function HomePage() {
     setFeedbackState({});
 
     try {
-      const response = await fetch(buildApiUrl("/api/ask"), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          question: question.trim(),
-          parties: selectedParties
-        })
-      });
+      let data: AskResponse | null = null;
+      let lastError: unknown = null;
+      const maxAttempts = 3;
 
-      if (!response.ok) {
-        const details = await readErrorDetail(
-          response,
-          "Zapytanie nie powiodło się."
-        );
-        throw new Error(details);
+      for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+        try {
+          const response = await fetch(buildApiUrl("/api/ask"), {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              question: question.trim(),
+              parties: selectedParties
+            })
+          });
+
+          if (!response.ok) {
+            const details = await readErrorDetail(
+              response,
+              "Zapytanie nie powiodło się."
+            );
+            throw new Error(details);
+          }
+
+          data = (await response.json()) as AskResponse;
+          break;
+        } catch (requestError) {
+          lastError = requestError;
+          if (!isNetworkFetchError(requestError) || attempt === maxAttempts) {
+            throw requestError;
+          }
+          await new Promise((resolve) => setTimeout(resolve, attempt * 400));
+        }
       }
 
-      const data = (await response.json()) as AskResponse;
+      if (!data) {
+        throw lastError ?? new Error("Zapytanie nie powiodło się.");
+      }
+
       setResult(data);
     } catch (submitError) {
-      setError(submitError instanceof Error ? submitError.message : "Nieznany błąd.");
+      if (isNetworkFetchError(submitError)) {
+        setError("Błąd połączenia z serwerem odpowiedzi. Spróbuj ponownie za chwilę.");
+      } else {
+        setError(submitError instanceof Error ? submitError.message : "Nieznany błąd.");
+      }
     } finally {
       setLoading(false);
     }
