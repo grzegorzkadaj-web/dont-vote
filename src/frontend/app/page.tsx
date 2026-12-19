@@ -1122,6 +1122,9 @@ export default function HomePage() {
           ))}
 
           {economicChartSeries.map((country) => {
+            if (country.values.length === 0) {
+              return null;
+            }
             const points = country.values
               .map((point, index) => `${xAt(index)},${yAt(point.value)}`)
               .join(" ");
