@@ -1,11 +1,14 @@
 import json
 import time
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 from datetime import datetime
 from functools import lru_cache
 
 WORLD_BANK_API_BASE = "https://api.worldbank.org/v2"
+EUROSTAT_API_BASE = "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data"
+EUROSTAT_DEBT_TO_GDP_DATASET = "gov_10dd_edpt1"
 
 
 @dataclass(frozen=True)
@@ -213,6 +216,57 @@ def _fetch_yearly_indicator(country_code: str, indicator_code: str) -> dict[int,
     return values
 
 
+@lru_cache(maxsize=1024)
+def _fetch_eurostat_debt_to_gdp_yearly(country_code: str) -> dict[int, float]:
+    params = urllib.parse.urlencode(
+        {
+            "geo": country_code,
+            "unit": "PC_GDP",
+            "sector": "S13",
+            "na_item": "GD",
+        }
+    )
+    url = f"{EUROSTAT_API_BASE}/{EUROSTAT_DEBT_TO_GDP_DATASET}?{params}"
+    try:
+        data = _http_get_json(url)
+    except Exception:
+        return {}
+    if not isinstance(data, dict):
+        return {}
+
+    time_category_index = (
+        data.get("dimension", {})
+        .get("time", {})
+        .get("category", {})
+        .get("index", {})
+    )
+    raw_values = data.get("value", {})
+    if not isinstance(time_category_index, dict) or not isinstance(raw_values, dict):
+        return {}
+
+    flat_index_to_year: dict[int, int] = {}
+    for year_label, flat_index in time_category_index.items():
+        try:
+            year = int(year_label)
+            index = int(flat_index)
+        except (TypeError, ValueError):
+            continue
+        flat_index_to_year[index] = year
+
+    values: dict[int, float] = {}
+    for flat_index_raw, raw_value in raw_values.items():
+        try:
+            flat_index = int(flat_index_raw)
+            value = float(raw_value)
+        except (TypeError, ValueError):
+            continue
+        year = flat_index_to_year.get(flat_index)
+        if year is None:
+            continue
+        values[year] = value
+    return values
+
+
 def _nearest_year_value(values_by_year: dict[int, float], year: int) -> float | None:
     if year in values_by_year:
         return values_by_year[year]
@@ -311,6 +365,8 @@ class EconomicIndicatorsService:
                 country_code, INDICATOR_GDP_PC_GROWTH
             )
             debt_to_gdp = _fetch_yearly_indicator(country_code, INDICATOR_DEBT_TO_GDP)
+            if not debt_to_gdp:
+                debt_to_gdp = _fetch_eurostat_debt_to_gdp_yearly(country_code)
 
             values: list[dict[str, object]] = []
             for month_label in self._months:
