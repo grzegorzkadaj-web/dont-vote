@@ -740,6 +740,7 @@ export default function HomePage() {
   useEffect(() => {
     if (activeTab !== "indicators") return;
     void loadEconomicAggregators();
+    void loadEconomicOverallIndicator(["PL"]);
   }, [activeTab]);
 
   useEffect(() => {
