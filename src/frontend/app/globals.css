@@ -223,6 +223,19 @@ p {
   flex-wrap: wrap;
 }
 
+.economic-mode-switch {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.economic-mode-btn.active {
+  border-color: var(--primary);
+  color: var(--primary);
+  background: #eff6ff;
+}
+
 .economic-country-search {
   flex: 1;
   min-width: 240px;
@@ -251,6 +264,25 @@ p {
   align-items: center;
   gap: 8px;
   font-size: 0.9rem;
+}
+
+.economic-aggregators-list {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.economic-aggregator-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.9rem;
+}
+
+.economic-aggregator-form {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 6px;
 }
 
 .economic-chart-wrap {

@@ -1,4 +1,5 @@
 import json
+import sqlite3
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from functools import lru_cache
@@ -27,6 +28,8 @@ from src.backend.schemas import (
     DeputyDossierResponse,
     DeputyListItem,
     DeputyPublicInfo,
+    EconomicAggregator,
+    EconomicAggregatorCreateRequest,
     EconomicOverallResponse,
     FeedbackRequest,
     PartyOverview,
@@ -40,13 +43,14 @@ from src.backend.schemas import (
 from src.backend.security import (
     QuerySafetyError,
     QueryScope,
-    enforce_query_safety,
     anonymize_ip,
     contact_rate_limiter,
+    enforce_query_safety,
     verify_cloudflare_turnstile,
 )
 from src.backend.tavily_enrichment import TavilyDeputyService
 from src.backend.votings import SejmVotingService
+
 
 def _build_allowed_frontend_origins(raw_origins: str) -> list[str]:
     expanded: list[str] = []
@@ -383,8 +387,49 @@ def get_economic_overall_indicator(
             "wzrost PKB per capita (15%), dług publiczny do PKB (20%)."
         ),
         available_countries=service.list_supported_countries(),
+        aggregators=service.list_aggregators(),
         countries=country_series,
     )
+
+
+@app.get(
+    "/api/indicators/economic-aggregators",
+    response_model=list[EconomicAggregator],
+)
+def list_economic_aggregators() -> list[EconomicAggregator]:
+    try:
+        service = get_economic_indicators_service()
+        return [EconomicAggregator(**row) for row in service.list_aggregators()]
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500, detail=f"Błąd pobierania agregatorów: {exc}"
+        ) from exc
+
+
+@app.post(
+    "/api/indicators/economic-aggregators",
+    response_model=EconomicAggregator,
+)
+def create_economic_aggregator(
+    payload: EconomicAggregatorCreateRequest,
+) -> EconomicAggregator:
+    try:
+        service = get_economic_indicators_service()
+        saved = service.create_aggregator(
+            name=payload.name,
+            country_codes=payload.country_codes,
+        )
+        return EconomicAggregator(**saved)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except sqlite3.IntegrityError as exc:
+        raise HTTPException(
+            status_code=409, detail="Agregator o takiej nazwie już istnieje."
+        ) from exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500, detail=f"Błąd zapisywania agregatora: {exc}"
+        ) from exc
 
 
 @app.post("/api/contact", response_model=ContactSubmissionResponse)

@@ -213,6 +213,19 @@ class EconomicCountryOption(BaseModel):
     region: str
 
 
+class EconomicAggregator(BaseModel):
+    id: int
+    name: str
+    country_codes: list[str] = Field(default_factory=list)
+    created_at: str
+    updated_at: str
+
+
+class EconomicAggregatorCreateRequest(BaseModel):
+    name: str = Field(..., min_length=2, max_length=80)
+    country_codes: list[str] = Field(..., min_length=1)
+
+
 class EconomicMonthlyComponents(BaseModel):
     unemployment_rate: float | None = None
     inflation_rate: float | None = None
@@ -240,4 +253,5 @@ class EconomicOverallResponse(BaseModel):
     months: list[str]
     methodology: str
     available_countries: list[EconomicCountryOption] = Field(default_factory=list)
+    aggregators: list[EconomicAggregator] = Field(default_factory=list)
     countries: list[EconomicCountrySeries] = Field(default_factory=list)

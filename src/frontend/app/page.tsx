@@ -190,6 +190,14 @@ type EconomicCountryOption = {
   region: string;
 };
 
+type EconomicAggregator = {
+  id: number;
+  name: string;
+  country_codes: string[];
+  created_at: string;
+  updated_at: string;
+};
+
 type EconomicMonthlyPoint = {
   month: string;
   value: number;
@@ -215,6 +223,7 @@ type EconomicOverallResponse = {
   months: string[];
   methodology: string;
   available_countries: EconomicCountryOption[];
+  aggregators: EconomicAggregator[];
   countries: EconomicCountrySeries[];
 };
 
@@ -369,6 +378,50 @@ const buildEconomicCountryTooltip = (country: EconomicCountrySeries): string => 
   ].join("\n");
 };
 
+const buildAggregationSeries = (
+  aggregator: EconomicAggregator,
+  seriesByCountryCode: Map<string, EconomicCountrySeries>
+): EconomicCountrySeries | null => {
+  const monthTotals = new Map<string, { sum: number; count: number }>();
+
+  for (const countryCode of aggregator.country_codes) {
+    const series = seriesByCountryCode.get(countryCode);
+    if (!series) continue;
+
+    for (const point of series.values) {
+      const current = monthTotals.get(point.month) ?? { sum: 0, count: 0 };
+      current.sum += point.value;
+      current.count += 1;
+      monthTotals.set(point.month, current);
+    }
+  }
+
+  if (monthTotals.size === 0) {
+    return null;
+  }
+
+  const values: EconomicMonthlyPoint[] = Array.from(monthTotals.entries())
+    .sort(([monthA], [monthB]) => monthA.localeCompare(monthB))
+    .map(([month, total]) => ({
+      month,
+      value: Number((total.sum / total.count).toFixed(2)),
+      components: {
+        unemployment_rate: null,
+        inflation_rate: null,
+        gdp_growth_rate: null,
+        gdp_per_capita_growth_rate: null,
+        debt_to_gdp_rate: null
+      }
+    }));
+
+  return {
+    country_code: `AGG-${aggregator.id}`,
+    country_name: aggregator.name,
+    region: "Agregat",
+    values
+  };
+};
+
 const pollQuestions: PollQuestion[] = [
   {
     id: "social-spending",
@@ -491,8 +544,14 @@ export default function HomePage() {
   const [economicLoading, setEconomicLoading] = useState(false);
   const [economicError, setEconomicError] = useState<string | null>(null);
   const [economicData, setEconomicData] = useState<EconomicOverallResponse | null>(null);
+  const [economicMode, setEconomicMode] = useState<"countries" | "aggregation">("countries");
   const [economicCountryQuery, setEconomicCountryQuery] = useState("");
   const [selectedEconomicCountries, setSelectedEconomicCountries] = useState<string[]>(["PL"]);
+  const [selectedEconomicAggregatorId, setSelectedEconomicAggregatorId] = useState<number | null>(null);
+  const [newAggregatorName, setNewAggregatorName] = useState("");
+  const [newAggregatorCountryCodes, setNewAggregatorCountryCodes] = useState<string[]>(["PL"]);
+  const [creatingAggregator, setCreatingAggregator] = useState(false);
+  const [createAggregatorError, setCreateAggregatorError] = useState<string | null>(null);
   const economicAbortControllerRef = useRef<AbortController | null>(null);
 
   const loadPoliticianPositions = async () => {
@@ -606,9 +665,11 @@ export default function HomePage() {
           months: data.months,
           methodology: data.methodology,
           available_countries:
-            previous.available_countries.length > 0
-              ? previous.available_countries
-              : data.available_countries,
+            data.available_countries.length > 0
+              ? data.available_countries
+              : previous.available_countries,
+          aggregators:
+            data.aggregators.length > 0 ? data.aggregators : previous.aggregators,
           countries: Array.from(mergedCountries.values())
         };
       });
@@ -643,20 +704,46 @@ export default function HomePage() {
 
   useEffect(() => {
     if (activeTab !== "indicators") return;
-    if (selectedEconomicCountries.length === 0) return;
+    const countriesToLoad =
+      economicMode === "aggregation"
+        ? (
+            economicData?.aggregators.find(
+              (item) => item.id === selectedEconomicAggregatorId
+            )?.country_codes ?? []
+          )
+        : selectedEconomicCountries;
+    if (countriesToLoad.length === 0) return;
     const timerId = window.setTimeout(() => {
-      void loadEconomicOverallIndicator(selectedEconomicCountries);
+      void loadEconomicOverallIndicator(countriesToLoad);
     }, 250);
     return () => {
       window.clearTimeout(timerId);
     };
-  }, [activeTab, selectedEconomicCountries]);
+  }, [
+    activeTab,
+    economicData,
+    economicMode,
+    selectedEconomicAggregatorId,
+    selectedEconomicCountries
+  ]);
 
   useEffect(() => {
     return () => {
       economicAbortControllerRef.current?.abort();
     };
   }, []);
+
+  useEffect(() => {
+    if (economicMode !== "aggregation") return;
+    const aggregators = economicData?.aggregators ?? [];
+    if (aggregators.length === 0) return;
+    const hasCurrentSelection = aggregators.some(
+      (item) => item.id === selectedEconomicAggregatorId
+    );
+    if (!hasCurrentSelection) {
+      setSelectedEconomicAggregatorId(aggregators[0].id);
+    }
+  }, [economicData, economicMode, selectedEconomicAggregatorId]);
 
   useEffect(() => {
     void fetch(buildApiUrl("/api/parties"))
@@ -1032,6 +1119,18 @@ export default function HomePage() {
     return politicians.filter((p) => idSet.has(p.deputy_id));
   }, [politicians, selectedPoliticianIds]);
 
+  const economicAggregators = useMemo(
+    () => economicData?.aggregators ?? [],
+    [economicData]
+  );
+
+  const selectedEconomicAggregator = useMemo(() => {
+    if (selectedEconomicAggregatorId === null) return null;
+    return (
+      economicAggregators.find((item) => item.id === selectedEconomicAggregatorId) ?? null
+    );
+  }, [economicAggregators, selectedEconomicAggregatorId]);
+
   const economicCountryOptions = useMemo(() => {
     if (!economicData) return [];
     const query = economicCountryQuery.trim().toLowerCase();
@@ -1053,6 +1152,18 @@ export default function HomePage() {
   }, [economicData]);
 
   const economicChartSeries = useMemo(() => {
+    if (economicMode === "aggregation") {
+      if (!selectedEconomicAggregator) return [];
+      const aggregateSeries = buildAggregationSeries(
+        selectedEconomicAggregator,
+        economicSeriesByCountryCode
+      );
+      if (!aggregateSeries) {
+        return [];
+      }
+      return [{ ...aggregateSeries, color: economicChartColors[0] }];
+    }
+
     return selectedEconomicCountries
       .map((countryCode) => economicSeriesByCountryCode.get(countryCode))
       .filter((country): country is EconomicCountrySeries => Boolean(country))
@@ -1060,7 +1171,12 @@ export default function HomePage() {
         ...country,
         color: economicChartColors[index % economicChartColors.length]
       }));
-  }, [economicSeriesByCountryCode, selectedEconomicCountries]);
+  }, [
+    economicMode,
+    selectedEconomicAggregator,
+    economicSeriesByCountryCode,
+    selectedEconomicCountries
+  ]);
 
   const toggleEconomicCountry = (countryCode: string) => {
     if (economicLoading) return;
@@ -1072,11 +1188,77 @@ export default function HomePage() {
     );
   };
 
+  const toggleNewAggregatorCountry = (countryCode: string) => {
+    if (creatingAggregator) return;
+    setNewAggregatorCountryCodes((prev) =>
+      prev.includes(countryCode)
+        ? prev.filter((code) => code !== countryCode)
+        : [...prev, countryCode]
+    );
+  };
+
+  const createEconomicAggregator = async (event: FormEvent) => {
+    event.preventDefault();
+    const trimmedName = newAggregatorName.trim();
+    const normalizedCodes = Array.from(
+      new Set(newAggregatorCountryCodes.map((code) => code.trim().toUpperCase()).filter(Boolean))
+    );
+
+    if (trimmedName.length < 2) {
+      setCreateAggregatorError("Nazwa agregatora musi mieć co najmniej 2 znaki.");
+      return;
+    }
+    if (normalizedCodes.length === 0) {
+      setCreateAggregatorError("Wybierz co najmniej jeden kraj do agregatora.");
+      return;
+    }
+
+    setCreatingAggregator(true);
+    setCreateAggregatorError(null);
+    try {
+      const response = await fetch(buildApiUrl("/api/indicators/economic-aggregators"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: trimmedName,
+          country_codes: normalizedCodes
+        })
+      });
+      if (!response.ok) {
+        const detail = await readErrorDetail(
+          response,
+          "Nie udało się zapisać agregatora."
+        );
+        throw new Error(detail);
+      }
+
+      const saved = (await response.json()) as EconomicAggregator;
+      setEconomicData((prev) => {
+        if (!prev) return prev;
+        const withoutSaved = prev.aggregators.filter((item) => item.id !== saved.id);
+        return { ...prev, aggregators: [...withoutSaved, saved] };
+      });
+      setSelectedEconomicAggregatorId(saved.id);
+      setEconomicMode("aggregation");
+      setNewAggregatorName("");
+      setNewAggregatorCountryCodes(["PL"]);
+      void loadEconomicOverallIndicator(saved.country_codes);
+    } catch (error) {
+      setCreateAggregatorError(
+        error instanceof Error ? error.message : "Nie udało się zapisać agregatora."
+      );
+    } finally {
+      setCreatingAggregator(false);
+    }
+  };
+
   const economicIndicatorChart = (() => {
     if (!economicData || economicChartSeries.length === 0) {
       return (
         <div className="economic-chart-empty">
-          Zaznacz co najmniej jeden kraj, aby zobaczyć wykres.
+          {economicMode === "aggregation"
+            ? "Wybierz agregator z listy albo utwórz nowy, aby zobaczyć wykres."
+            : "Zaznacz co najmniej jeden kraj, aby zobaczyć wykres."}
         </div>
       );
     }
@@ -1712,6 +1894,24 @@ export default function HomePage() {
             Domyślnie zaznaczona jest Polska.
           </p>
 
+          <div className="economic-mode-switch" role="tablist" aria-label="Tryb wskaźników ekonomicznych">
+            <button
+              type="button"
+              className={`secondary economic-mode-btn ${economicMode === "countries" ? "active" : ""}`}
+              onClick={() => setEconomicMode("countries")}
+            >
+              Kraje
+            </button>
+            <button
+              type="button"
+              className={`secondary economic-mode-btn ${economicMode === "aggregation" ? "active" : ""}`}
+              onClick={() => setEconomicMode("aggregation")}
+            >
+              Agregacja
+            </button>
+            {economicLoading && <span className="muted">Ładowanie danych...</span>}
+          </div>
+
           <div className="economic-controls">
             <input
               type="text"
@@ -1719,28 +1919,95 @@ export default function HomePage() {
               value={economicCountryQuery}
               onChange={(e) => setEconomicCountryQuery(e.target.value)}
               className="economic-country-search"
-              disabled={economicLoading}
+              disabled={economicLoading || creatingAggregator}
             />
-            {economicLoading && <span className="muted">Ładowanie danych...</span>}
           </div>
 
-          <fieldset className="economic-country-picker" disabled={economicLoading}>
-            {(economicCountryOptions.length > 0
-              ? economicCountryOptions
-              : economicData?.available_countries ?? []
-            ).map((country) => (
-              <label key={`economic-country-${country.code}`} className="economic-country-option">
-                <input
-                  type="checkbox"
-                  checked={selectedEconomicCountries.includes(country.code)}
-                  onChange={() => toggleEconomicCountry(country.code)}
-                />
-                <span>
-                  {country.name} ({country.code})
-                </span>
-              </label>
-            ))}
-          </fieldset>
+          {economicMode === "countries" && (
+            <fieldset className="economic-country-picker" disabled={economicLoading}>
+              {(economicCountryOptions.length > 0
+                ? economicCountryOptions
+                : economicData?.available_countries ?? []
+              ).map((country) => (
+                <label key={`economic-country-${country.code}`} className="economic-country-option">
+                  <input
+                    type="checkbox"
+                    checked={selectedEconomicCountries.includes(country.code)}
+                    onChange={() => toggleEconomicCountry(country.code)}
+                  />
+                  <span>
+                    {country.name} ({country.code})
+                  </span>
+                </label>
+              ))}
+            </fieldset>
+          )}
+
+          {economicMode === "aggregation" && (
+            <>
+              <div className="economic-aggregators-list">
+                {economicAggregators.length === 0 && (
+                  <p className="muted">Brak zapisanych agregatorów. Utwórz pierwszy poniżej.</p>
+                )}
+                {economicAggregators.map((aggregator) => (
+                  <label key={`economic-aggregator-${aggregator.id}`} className="economic-aggregator-option">
+                    <input
+                      type="radio"
+                      name="economic-aggregator"
+                      checked={selectedEconomicAggregatorId === aggregator.id}
+                      onChange={() => setSelectedEconomicAggregatorId(aggregator.id)}
+                    />
+                    <span>
+                      <strong>{aggregator.name}</strong> — {aggregator.country_codes.join(", ")}
+                    </span>
+                  </label>
+                ))}
+              </div>
+
+              <form className="economic-aggregator-form" onSubmit={createEconomicAggregator}>
+                <label>
+                  <strong>Nowy agregator</strong>
+                  <input
+                    type="text"
+                    placeholder="Np. Europa Środkowa"
+                    value={newAggregatorName}
+                    onChange={(e) => setNewAggregatorName(e.target.value)}
+                    disabled={creatingAggregator}
+                  />
+                </label>
+
+                <fieldset className="economic-country-picker" disabled={creatingAggregator}>
+                  {(economicCountryOptions.length > 0
+                    ? economicCountryOptions
+                    : economicData?.available_countries ?? []
+                  ).map((country) => (
+                    <label
+                      key={`new-aggregator-country-${country.code}`}
+                      className="economic-country-option"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={newAggregatorCountryCodes.includes(country.code)}
+                        onChange={() => toggleNewAggregatorCountry(country.code)}
+                      />
+                      <span>
+                        {country.name} ({country.code})
+                      </span>
+                    </label>
+                  ))}
+                </fieldset>
+
+                <button type="submit" className="secondary" disabled={creatingAggregator}>
+                  {creatingAggregator ? "Zapisywanie..." : "Zapisz agregator"}
+                </button>
+                {createAggregatorError && (
+                  <div className="error-card">
+                    <strong>Błąd:</strong> {createAggregatorError}
+                  </div>
+                )}
+              </form>
+            </>
+          )}
 
           {economicError && (
             <div className="error-card">

@@ -6,8 +6,17 @@ from dataclasses import dataclass
 from datetime import datetime
 from functools import lru_cache
 
+from src.backend.database import (
+    get_cached_economic_country_series,
+    get_economic_aggregators,
+    save_cached_economic_country_series,
+    save_economic_aggregator,
+)
+
 WORLD_BANK_API_BASE = "https://api.worldbank.org/v2"
-EUROSTAT_API_BASE = "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data"
+EUROSTAT_API_BASE = (
+    "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data"
+)
 EUROSTAT_DEBT_TO_GDP_DATASET = "gov_10dd_edpt1"
 
 
@@ -135,7 +144,9 @@ def _fetch_world_bank_country_options() -> list[CountryOption]:
             continue
 
         seen_codes.add(code)
-        countries.append(CountryOption(code=code, name=name, region=region_name or "Unknown"))
+        countries.append(
+            CountryOption(code=code, name=name, region=region_name or "Unknown")
+        )
 
     countries.sort(key=lambda country: country.name)
     return countries
@@ -235,10 +246,7 @@ def _fetch_eurostat_debt_to_gdp_yearly(country_code: str) -> dict[int, float]:
         return {}
 
     time_category_index = (
-        data.get("dimension", {})
-        .get("time", {})
-        .get("category", {})
-        .get("index", {})
+        data.get("dimension", {}).get("time", {}).get("category", {}).get("index", {})
     )
     raw_values = data.get("value", {})
     if not isinstance(time_category_index, dict) or not isinstance(raw_values, dict):
@@ -326,7 +334,9 @@ class EconomicIndicatorsService:
     def __init__(self) -> None:
         self._months = _build_month_range(last_n_months=240)
         world_bank_countries = _fetch_world_bank_country_options()
-        self._countries = world_bank_countries if world_bank_countries else ALL_COUNTRIES
+        self._countries = (
+            world_bank_countries if world_bank_countries else ALL_COUNTRIES
+        )
         self._countries_by_code = {country.code: country for country in self._countries}
         self._country_codes = set(self._countries_by_code.keys())
 
@@ -340,9 +350,7 @@ class EconomicIndicatorsService:
             for country in self._countries
         ]
 
-    def get_overall_economic_level(
-        self, country_codes: list[str]
-    ) -> list[dict[str, object]]:
+    def normalize_country_codes(self, country_codes: list[str]) -> list[str]:
         cleaned_codes: list[str] = []
         seen: set[str] = set()
         for code in country_codes:
@@ -350,11 +358,44 @@ class EconomicIndicatorsService:
             if normalized in self._country_codes and normalized not in seen:
                 cleaned_codes.append(normalized)
                 seen.add(normalized)
+        return cleaned_codes
+
+    def list_aggregators(self) -> list[dict[str, object]]:
+        return get_economic_aggregators()
+
+    def create_aggregator(
+        self, name: str, country_codes: list[str]
+    ) -> dict[str, object]:
+        cleaned_name = name.strip()
+        if len(cleaned_name) < 2:
+            raise ValueError("Nazwa agregatora musi mieć co najmniej 2 znaki.")
+
+        cleaned_codes = self.normalize_country_codes(country_codes)
+        if not cleaned_codes:
+            raise ValueError("Wybierz co najmniej jeden poprawny kod kraju.")
+
+        return save_economic_aggregator(cleaned_name, cleaned_codes)
+
+    def get_overall_economic_level(
+        self, country_codes: list[str]
+    ) -> list[dict[str, object]]:
+        cleaned_codes = self.normalize_country_codes(country_codes)
         if not cleaned_codes:
             cleaned_codes = ["PL"]
 
+        period_start = self._months[0]
+        period_end = self._months[-1]
         country_payloads: list[dict[str, object]] = []
         for country_code in cleaned_codes:
+            cached_payload = get_cached_economic_country_series(
+                country_code=country_code,
+                period_start=period_start,
+                period_end=period_end,
+            )
+            if cached_payload is not None:
+                country_payloads.append(cached_payload)
+                continue
+
             country = self._countries_by_code.get(country_code)
             if country is None:
                 continue
@@ -417,12 +458,17 @@ class EconomicIndicatorsService:
                         },
                     }
                 )
-            country_payloads.append(
-                {
-                    "country_code": country.code,
-                    "country_name": country.name,
-                    "region": country.region,
-                    "values": values,
-                }
+            payload = {
+                "country_code": country.code,
+                "country_name": country.name,
+                "region": country.region,
+                "values": values,
+            }
+            country_payloads.append(payload)
+            save_cached_economic_country_series(
+                country_code=country.code,
+                period_start=period_start,
+                period_end=period_end,
+                payload=payload,
             )
         return country_payloads
