@@ -544,6 +544,7 @@ export default function HomePage() {
   const [economicLoading, setEconomicLoading] = useState(false);
   const [economicError, setEconomicError] = useState<string | null>(null);
   const [economicData, setEconomicData] = useState<EconomicOverallResponse | null>(null);
+  const [economicAggregators, setEconomicAggregators] = useState<EconomicAggregator[]>([]);
   const [economicMode, setEconomicMode] = useState<"countries" | "aggregation">("countries");
   const [economicCountryQuery, setEconomicCountryQuery] = useState("");
   const [selectedEconomicCountries, setSelectedEconomicCountries] = useState<string[]>(["PL"]);
@@ -658,6 +659,8 @@ export default function HomePage() {
         throw lastError ?? new Error("Nie udało się pobrać danych wskaźników.");
       }
 
+      setEconomicAggregators(data.aggregators);
+
       setEconomicData((previous) => {
         if (!previous) {
           return data;
@@ -709,6 +712,25 @@ export default function HomePage() {
     }
   };
 
+  const loadEconomicAggregators = async () => {
+    try {
+      const response = await fetch(buildApiUrl("/api/indicators/economic-aggregators"), {
+        cache: "no-store"
+      });
+      if (!response.ok) {
+        throw new Error("Nie udało się pobrać listy agregatorów.");
+      }
+      const data = (await response.json()) as EconomicAggregator[];
+      setEconomicAggregators(data);
+    } catch (error) {
+      setEconomicError(
+        error instanceof Error
+          ? error.message
+          : "Błąd pobierania listy agregatorów."
+      );
+    }
+  };
+
   useEffect(() => {
     if (activeTab === "politicians") {
       void loadPoliticianPositions();
@@ -717,11 +739,16 @@ export default function HomePage() {
 
   useEffect(() => {
     if (activeTab !== "indicators") return;
+    void loadEconomicAggregators();
+  }, [activeTab]);
+
+  useEffect(() => {
+    if (activeTab !== "indicators") return;
     const countriesToLoad =
       economicMode === "aggregation"
         ? Array.from(
             new Set(
-              (economicData?.aggregators ?? [])
+              economicAggregators
                 .filter((item) => selectedEconomicAggregatorIds.includes(item.id))
                 .flatMap((item) => item.country_codes)
             )
@@ -736,7 +763,7 @@ export default function HomePage() {
     };
   }, [
     activeTab,
-    economicData,
+    economicAggregators,
     economicMode,
     selectedEconomicAggregatorIds,
     selectedEconomicCountries
@@ -750,7 +777,7 @@ export default function HomePage() {
 
   useEffect(() => {
     if (economicMode !== "aggregation") return;
-    const aggregators = economicData?.aggregators ?? [];
+    const aggregators = economicAggregators;
     if (aggregators.length === 0) return;
     setSelectedEconomicAggregatorIds((previous) => {
       const availableIds = new Set(aggregators.map((item) => item.id));
@@ -760,7 +787,7 @@ export default function HomePage() {
       }
       return [aggregators[0].id];
     });
-  }, [economicData, economicMode]);
+  }, [economicAggregators, economicMode]);
 
   useEffect(() => {
     void fetch(buildApiUrl("/api/parties"))
@@ -1136,11 +1163,6 @@ export default function HomePage() {
     return politicians.filter((p) => idSet.has(p.deputy_id));
   }, [politicians, selectedPoliticianIds]);
 
-  const economicAggregators = useMemo(
-    () => economicData?.aggregators ?? [],
-    [economicData]
-  );
-
   const selectedEconomicAggregators = useMemo(
     () => economicAggregators.filter((item) => selectedEconomicAggregatorIds.includes(item.id)),
     [economicAggregators, selectedEconomicAggregatorIds]
@@ -1263,6 +1285,10 @@ export default function HomePage() {
       }
 
       const saved = (await response.json()) as EconomicAggregator;
+      setEconomicAggregators((prev) => {
+        const withoutSaved = prev.filter((item) => item.id !== saved.id);
+        return [...withoutSaved, saved];
+      });
       setEconomicData((prev) => {
         if (!prev) return prev;
         const withoutSaved = prev.aggregators.filter((item) => item.id !== saved.id);
@@ -1337,6 +1363,7 @@ export default function HomePage() {
           aggregators: prev.aggregators.filter((item) => item.id !== aggregator.id)
         };
       });
+      setEconomicAggregators((prev) => prev.filter((item) => item.id !== aggregator.id));
       setSelectedEconomicAggregatorIds((prev) => prev.filter((id) => id !== aggregator.id));
     } catch (error) {
       setEconomicError(
