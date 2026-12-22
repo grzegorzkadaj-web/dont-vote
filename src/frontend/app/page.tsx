@@ -547,10 +547,10 @@ export default function HomePage() {
   const [economicAggregators, setEconomicAggregators] = useState<EconomicAggregator[]>([]);
   const [economicMode, setEconomicMode] = useState<"countries" | "aggregation">("countries");
   const [economicCountryQuery, setEconomicCountryQuery] = useState("");
-  const [selectedEconomicCountries, setSelectedEconomicCountries] = useState<string[]>(["PL"]);
+  const [selectedEconomicCountries, setSelectedEconomicCountries] = useState<string[]>([]);
   const [selectedEconomicAggregatorIds, setSelectedEconomicAggregatorIds] = useState<number[]>([]);
   const [newAggregatorName, setNewAggregatorName] = useState("");
-  const [newAggregatorCountryCodes, setNewAggregatorCountryCodes] = useState<string[]>(["PL"]);
+  const [newAggregatorCountryCodes, setNewAggregatorCountryCodes] = useState<string[]>([]);
   const [creatingAggregator, setCreatingAggregator] = useState(false);
   const [createAggregatorError, setCreateAggregatorError] = useState<string | null>(null);
   const [aggregatorCalculationMessage, setAggregatorCalculationMessage] = useState<string | null>(null);
@@ -1303,10 +1303,23 @@ export default function HomePage() {
       );
       setAggregatorCalculating(true);
       setNewAggregatorName("");
-      setNewAggregatorCountryCodes(["PL"]);
-      await loadEconomicOverallIndicator(saved.country_codes);
+      setNewAggregatorCountryCodes([]);
+      const minimumNoticeDelayMs = 1800;
+      await Promise.all([
+        loadEconomicOverallIndicator(saved.country_codes),
+        new Promise((resolve) => window.setTimeout(resolve, minimumNoticeDelayMs))
+      ]);
       setAggregatorCalculating(false);
-      setAggregatorCalculationMessage(null);
+      setAggregatorCalculationMessage(
+        `Agregator "${saved.name}" jest już gotowy i widoczny na liście.`
+      );
+      window.setTimeout(() => {
+        setAggregatorCalculationMessage((current) =>
+          current === `Agregator "${saved.name}" jest już gotowy i widoczny na liście.`
+            ? null
+            : current
+        );
+      }, 2500);
     } catch (error) {
       setCreateAggregatorError(
         error instanceof Error ? error.message : "Nie udało się zapisać agregatora."
@@ -2013,7 +2026,7 @@ export default function HomePage() {
           <p className="muted">
             Ogólny poziom ekonomiczny państwa (0–100), liczony z bezrobocia, inflacji, wzrostu PKB
             i wzrostu PKB per capita. Wykres pokazuje ostatnie 20 lat w ujęciu miesięcznym.
-            Domyślnie zaznaczona jest Polska.
+            Wybierz kraje lub agregatory, aby wyświetlić wykres.
           </p>
 
           <div className="economic-mode-switch" role="tablist" aria-label="Tryb wskaźników ekonomicznych">
