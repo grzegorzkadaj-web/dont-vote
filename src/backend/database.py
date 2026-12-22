@@ -1,4 +1,5 @@
 import json
+import os
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
@@ -6,9 +7,26 @@ from typing import Any
 
 from src.backend.config import settings
 
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+
 
 def get_db_path(custom_path: str | Path | None = None) -> Path:
-    target_path = Path(custom_path) if custom_path else Path(settings.contact_db_path)
+    if custom_path is not None:
+        target_path = Path(custom_path)
+    else:
+        configured_path = Path(settings.contact_db_path)
+        if configured_path.is_absolute():
+            target_path = configured_path
+        else:
+            persistent_base = (
+                settings.app_data_dir.strip()
+                or os.getenv("RAILWAY_VOLUME_MOUNT_PATH", "").strip()
+            )
+            if persistent_base:
+                target_path = Path(persistent_base) / configured_path.name
+            else:
+                target_path = PROJECT_ROOT / configured_path
+
     target_path.parent.mkdir(parents=True, exist_ok=True)
     return target_path
 

@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     backend_port: int = 8000
     feedback_store_path: str = "src/backend/feedback.jsonl"
     contact_db_path: str = "src/backend/contacts.db"
+    app_data_dir: str = ""
     cloudflare_turnstile_secret_key: str = ""
     contact_rate_limit_per_minute: int = 5
     chroma_persist_directory: str = ".chroma"
