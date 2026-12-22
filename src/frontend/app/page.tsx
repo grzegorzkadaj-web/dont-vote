@@ -547,11 +547,13 @@ export default function HomePage() {
   const [economicMode, setEconomicMode] = useState<"countries" | "aggregation">("countries");
   const [economicCountryQuery, setEconomicCountryQuery] = useState("");
   const [selectedEconomicCountries, setSelectedEconomicCountries] = useState<string[]>(["PL"]);
-  const [selectedEconomicAggregatorId, setSelectedEconomicAggregatorId] = useState<number | null>(null);
+  const [selectedEconomicAggregatorIds, setSelectedEconomicAggregatorIds] = useState<number[]>([]);
   const [newAggregatorName, setNewAggregatorName] = useState("");
   const [newAggregatorCountryCodes, setNewAggregatorCountryCodes] = useState<string[]>(["PL"]);
   const [creatingAggregator, setCreatingAggregator] = useState(false);
   const [createAggregatorError, setCreateAggregatorError] = useState<string | null>(null);
+  const [aggregatorCalculationMessage, setAggregatorCalculationMessage] = useState<string | null>(null);
+  const [aggregatorCalculating, setAggregatorCalculating] = useState(false);
   const economicAbortControllerRef = useRef<AbortController | null>(null);
 
   const loadPoliticianPositions = async () => {
@@ -706,10 +708,12 @@ export default function HomePage() {
     if (activeTab !== "indicators") return;
     const countriesToLoad =
       economicMode === "aggregation"
-        ? (
-            economicData?.aggregators.find(
-              (item) => item.id === selectedEconomicAggregatorId
-            )?.country_codes ?? []
+        ? Array.from(
+            new Set(
+              (economicData?.aggregators ?? [])
+                .filter((item) => selectedEconomicAggregatorIds.includes(item.id))
+                .flatMap((item) => item.country_codes)
+            )
           )
         : selectedEconomicCountries;
     if (countriesToLoad.length === 0) return;
@@ -723,7 +727,7 @@ export default function HomePage() {
     activeTab,
     economicData,
     economicMode,
-    selectedEconomicAggregatorId,
+    selectedEconomicAggregatorIds,
     selectedEconomicCountries
   ]);
 
@@ -737,13 +741,15 @@ export default function HomePage() {
     if (economicMode !== "aggregation") return;
     const aggregators = economicData?.aggregators ?? [];
     if (aggregators.length === 0) return;
-    const hasCurrentSelection = aggregators.some(
-      (item) => item.id === selectedEconomicAggregatorId
-    );
-    if (!hasCurrentSelection) {
-      setSelectedEconomicAggregatorId(aggregators[0].id);
-    }
-  }, [economicData, economicMode, selectedEconomicAggregatorId]);
+    setSelectedEconomicAggregatorIds((previous) => {
+      const availableIds = new Set(aggregators.map((item) => item.id));
+      const filtered = previous.filter((id) => availableIds.has(id));
+      if (filtered.length > 0) {
+        return filtered;
+      }
+      return [aggregators[0].id];
+    });
+  }, [economicData, economicMode]);
 
   useEffect(() => {
     void fetch(buildApiUrl("/api/parties"))
@@ -1124,12 +1130,10 @@ export default function HomePage() {
     [economicData]
   );
 
-  const selectedEconomicAggregator = useMemo(() => {
-    if (selectedEconomicAggregatorId === null) return null;
-    return (
-      economicAggregators.find((item) => item.id === selectedEconomicAggregatorId) ?? null
-    );
-  }, [economicAggregators, selectedEconomicAggregatorId]);
+  const selectedEconomicAggregators = useMemo(
+    () => economicAggregators.filter((item) => selectedEconomicAggregatorIds.includes(item.id)),
+    [economicAggregators, selectedEconomicAggregatorIds]
+  );
 
   const economicCountryOptions = useMemo(() => {
     if (!economicData) return [];
@@ -1153,15 +1157,21 @@ export default function HomePage() {
 
   const economicChartSeries = useMemo(() => {
     if (economicMode === "aggregation") {
-      if (!selectedEconomicAggregator) return [];
-      const aggregateSeries = buildAggregationSeries(
-        selectedEconomicAggregator,
-        economicSeriesByCountryCode
-      );
-      if (!aggregateSeries) {
-        return [];
-      }
-      return [{ ...aggregateSeries, color: economicChartColors[0] }];
+      return selectedEconomicAggregators
+        .map((aggregator, index) => {
+          const aggregateSeries = buildAggregationSeries(
+            aggregator,
+            economicSeriesByCountryCode
+          );
+          if (!aggregateSeries) {
+            return null;
+          }
+          return {
+            ...aggregateSeries,
+            color: economicChartColors[index % economicChartColors.length]
+          };
+        })
+        .filter((item): item is EconomicCountrySeries & { color: string } => Boolean(item));
     }
 
     return selectedEconomicCountries
@@ -1173,7 +1183,7 @@ export default function HomePage() {
       }));
   }, [
     economicMode,
-    selectedEconomicAggregator,
+    selectedEconomicAggregators,
     economicSeriesByCountryCode,
     selectedEconomicCountries
   ]);
@@ -1194,6 +1204,15 @@ export default function HomePage() {
       prev.includes(countryCode)
         ? prev.filter((code) => code !== countryCode)
         : [...prev, countryCode]
+    );
+  };
+
+  const toggleEconomicAggregator = (aggregatorId: number) => {
+    if (economicLoading) return;
+    setSelectedEconomicAggregatorIds((prev) =>
+      prev.includes(aggregatorId)
+        ? prev.filter((id) => id !== aggregatorId)
+        : [...prev, aggregatorId]
     );
   };
 
@@ -1238,15 +1257,25 @@ export default function HomePage() {
         const withoutSaved = prev.aggregators.filter((item) => item.id !== saved.id);
         return { ...prev, aggregators: [...withoutSaved, saved] };
       });
-      setSelectedEconomicAggregatorId(saved.id);
+      setSelectedEconomicAggregatorIds((prev) =>
+        prev.includes(saved.id) ? prev : [...prev, saved.id]
+      );
       setEconomicMode("aggregation");
+      setAggregatorCalculationMessage(
+        `Agregator "${saved.name}" zapisany. Trwa obliczanie danych...`
+      );
+      setAggregatorCalculating(true);
       setNewAggregatorName("");
       setNewAggregatorCountryCodes(["PL"]);
-      void loadEconomicOverallIndicator(saved.country_codes);
+      await loadEconomicOverallIndicator(saved.country_codes);
+      setAggregatorCalculating(false);
+      setAggregatorCalculationMessage(null);
     } catch (error) {
       setCreateAggregatorError(
         error instanceof Error ? error.message : "Nie udało się zapisać agregatora."
       );
+      setAggregatorCalculating(false);
+      setAggregatorCalculationMessage(null);
     } finally {
       setCreatingAggregator(false);
     }
@@ -1257,7 +1286,7 @@ export default function HomePage() {
       return (
         <div className="economic-chart-empty">
           {economicMode === "aggregation"
-            ? "Wybierz agregator z listy albo utwórz nowy, aby zobaczyć wykres."
+            ? "Wybierz co najmniej jeden agregator z listy albo utwórz nowy, aby zobaczyć wykres."
             : "Zaznacz co najmniej jeden kraj, aby zobaczyć wykres."}
         </div>
       );
@@ -1952,10 +1981,9 @@ export default function HomePage() {
                 {economicAggregators.map((aggregator) => (
                   <label key={`economic-aggregator-${aggregator.id}`} className="economic-aggregator-option">
                     <input
-                      type="radio"
-                      name="economic-aggregator"
-                      checked={selectedEconomicAggregatorId === aggregator.id}
-                      onChange={() => setSelectedEconomicAggregatorId(aggregator.id)}
+                      type="checkbox"
+                      checked={selectedEconomicAggregatorIds.includes(aggregator.id)}
+                      onChange={() => toggleEconomicAggregator(aggregator.id)}
                     />
                     <span>
                       <strong>{aggregator.name}</strong> — {aggregator.country_codes.join(", ")}
@@ -2004,6 +2032,9 @@ export default function HomePage() {
                   <div className="error-card">
                     <strong>Błąd:</strong> {createAggregatorError}
                   </div>
+                )}
+                {aggregatorCalculating && aggregatorCalculationMessage && (
+                  <p className="muted">{aggregatorCalculationMessage}</p>
                 )}
               </form>
             </>
