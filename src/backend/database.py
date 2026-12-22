@@ -398,3 +398,25 @@ def save_economic_aggregator(
         }
     finally:
         conn.close()
+
+
+def delete_economic_aggregator(
+    aggregator_id: int, custom_path: str | Path | None = None
+) -> bool:
+    init_db(custom_path)
+    db_file = get_db_path(custom_path)
+
+    conn = sqlite3.connect(db_file)
+    try:
+        with conn:
+            cursor = conn.cursor()
+            cursor.execute(
+                """
+                DELETE FROM economic_aggregators
+                WHERE id = ?
+                """,
+                (aggregator_id,),
+            )
+            return cursor.rowcount > 0
+    finally:
+        conn.close()

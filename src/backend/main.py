@@ -370,12 +370,18 @@ def get_economic_overall_indicator(
         "PL",
         description="Lista kodów ISO2 rozdzielonych przecinkiem, np. PL,DE,FR",
     ),
+    force_refresh: bool = Query(
+        False,
+        description="Jeśli true, wymuś ponowne pobranie danych z pominięciem cache dla bieżącego okresu.",
+    ),
 ) -> EconomicOverallResponse:
     service = get_economic_indicators_service()
     selected_country_codes = [
         code.strip().upper() for code in countries.split(",") if code.strip()
     ]
-    country_series = service.get_overall_economic_level(selected_country_codes)
+    country_series = service.get_overall_economic_level(
+        selected_country_codes, force_refresh=force_refresh
+    )
 
     return EconomicOverallResponse(
         indicator="overall_economic_level",
@@ -429,6 +435,22 @@ def create_economic_aggregator(
     except Exception as exc:
         raise HTTPException(
             status_code=500, detail=f"Błąd zapisywania agregatora: {exc}"
+        ) from exc
+
+
+@app.delete("/api/indicators/economic-aggregators/{aggregator_id}")
+def delete_economic_aggregator(aggregator_id: int) -> dict[str, str]:
+    try:
+        service = get_economic_indicators_service()
+        deleted = service.delete_aggregator(aggregator_id)
+        if not deleted:
+            raise HTTPException(status_code=404, detail="Nie znaleziono agregatora.")
+        return {"status": "deleted"}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500, detail=f"Błąd usuwania agregatora: {exc}"
         ) from exc
 
 

@@ -554,6 +554,8 @@ export default function HomePage() {
   const [createAggregatorError, setCreateAggregatorError] = useState<string | null>(null);
   const [aggregatorCalculationMessage, setAggregatorCalculationMessage] = useState<string | null>(null);
   const [aggregatorCalculating, setAggregatorCalculating] = useState(false);
+  const [recalculatingAggregatorIds, setRecalculatingAggregatorIds] = useState<number[]>([]);
+  const [removingAggregatorIds, setRemovingAggregatorIds] = useState<number[]>([]);
   const economicAbortControllerRef = useRef<AbortController | null>(null);
 
   const loadPoliticianPositions = async () => {
@@ -587,7 +589,10 @@ export default function HomePage() {
     }
   };
 
-  const loadEconomicOverallIndicator = async (countryCodes: string[]) => {
+  const loadEconomicOverallIndicator = async (
+    countryCodes: string[],
+    options?: { forceRefresh?: boolean }
+  ) => {
     economicAbortControllerRef.current?.abort();
     const abortController = new AbortController();
     economicAbortControllerRef.current = abortController;
@@ -599,7 +604,10 @@ export default function HomePage() {
     const alreadyLoadedCodes = new Set(
       (economicData?.countries ?? []).map((country) => country.country_code)
     );
-    const missingCodes = codesToFetch.filter((code) => !alreadyLoadedCodes.has(code));
+    const forceRefresh = options?.forceRefresh === true;
+    const missingCodes = forceRefresh
+      ? codesToFetch
+      : codesToFetch.filter((code) => !alreadyLoadedCodes.has(code));
 
     if (missingCodes.length === 0) {
       return;
@@ -611,6 +619,9 @@ export default function HomePage() {
       const params = new URLSearchParams({
         countries: missingCodes.join(",")
       });
+      if (forceRefresh) {
+        params.set("force_refresh", "true");
+      }
       const requestUrl = buildApiUrl(
         `/api/indicators/economic-overall?${params.toString()}`
       );
@@ -1278,6 +1289,61 @@ export default function HomePage() {
       setAggregatorCalculationMessage(null);
     } finally {
       setCreatingAggregator(false);
+    }
+  };
+
+  const recalculateEconomicAggregator = async (aggregator: EconomicAggregator) => {
+    if (recalculatingAggregatorIds.includes(aggregator.id)) {
+      return;
+    }
+
+    setRecalculatingAggregatorIds((prev) => [...prev, aggregator.id]);
+    setEconomicError(null);
+    try {
+      await loadEconomicOverallIndicator(aggregator.country_codes, {
+        forceRefresh: true
+      });
+    } finally {
+      setRecalculatingAggregatorIds((prev) => prev.filter((id) => id !== aggregator.id));
+    }
+  };
+
+  const removeEconomicAggregator = async (aggregator: EconomicAggregator) => {
+    if (removingAggregatorIds.includes(aggregator.id)) {
+      return;
+    }
+
+    setRemovingAggregatorIds((prev) => [...prev, aggregator.id]);
+    setEconomicError(null);
+    try {
+      const response = await fetch(
+        buildApiUrl(`/api/indicators/economic-aggregators/${aggregator.id}`),
+        {
+          method: "DELETE"
+        }
+      );
+      if (!response.ok) {
+        const detail = await readErrorDetail(
+          response,
+          "Nie udało się usunąć agregatora."
+        );
+        throw new Error(detail);
+      }
+
+      setEconomicData((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          aggregators: prev.aggregators.filter((item) => item.id !== aggregator.id)
+        };
+      });
+      setSelectedEconomicAggregatorIds((prev) => prev.filter((id) => id !== aggregator.id));
+    } catch (error) {
+      setEconomicError(
+        error instanceof Error ? error.message : "Nie udało się usunąć agregatora."
+      );
+    } finally {
+      setRemovingAggregatorIds((prev) => prev.filter((id) => id !== aggregator.id));
     }
   };
 
@@ -1985,9 +2051,37 @@ export default function HomePage() {
                       checked={selectedEconomicAggregatorIds.includes(aggregator.id)}
                       onChange={() => toggleEconomicAggregator(aggregator.id)}
                     />
-                    <span>
+                    <span className="economic-aggregator-label">
                       <strong>{aggregator.name}</strong> — {aggregator.country_codes.join(", ")}
                     </span>
+                    <button
+                      type="button"
+                      className="secondary economic-aggregator-recalculate-btn"
+                      onClick={() => void recalculateEconomicAggregator(aggregator)}
+                      disabled={
+                        economicLoading ||
+                        recalculatingAggregatorIds.includes(aggregator.id) ||
+                        removingAggregatorIds.includes(aggregator.id)
+                      }
+                    >
+                      {recalculatingAggregatorIds.includes(aggregator.id)
+                        ? "Przeliczanie..."
+                        : "Przelicz"}
+                    </button>
+                    <button
+                      type="button"
+                      className="secondary economic-aggregator-remove-btn"
+                      onClick={() => void removeEconomicAggregator(aggregator)}
+                      disabled={
+                        economicLoading ||
+                        removingAggregatorIds.includes(aggregator.id) ||
+                        recalculatingAggregatorIds.includes(aggregator.id)
+                      }
+                    >
+                      {removingAggregatorIds.includes(aggregator.id)
+                        ? "Usuwanie..."
+                        : "Usuń"}
+                    </button>
                   </label>
                 ))}
               </div>

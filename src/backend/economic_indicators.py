@@ -7,6 +7,7 @@ from datetime import datetime
 from functools import lru_cache
 
 from src.backend.database import (
+    delete_economic_aggregator,
     get_cached_economic_country_series,
     get_economic_aggregators,
     save_cached_economic_country_series,
@@ -376,8 +377,11 @@ class EconomicIndicatorsService:
 
         return save_economic_aggregator(cleaned_name, cleaned_codes)
 
+    def delete_aggregator(self, aggregator_id: int) -> bool:
+        return delete_economic_aggregator(aggregator_id)
+
     def get_overall_economic_level(
-        self, country_codes: list[str]
+        self, country_codes: list[str], force_refresh: bool = False
     ) -> list[dict[str, object]]:
         cleaned_codes = self.normalize_country_codes(country_codes)
         if not cleaned_codes:
@@ -387,14 +391,15 @@ class EconomicIndicatorsService:
         period_end = self._months[-1]
         country_payloads: list[dict[str, object]] = []
         for country_code in cleaned_codes:
-            cached_payload = get_cached_economic_country_series(
-                country_code=country_code,
-                period_start=period_start,
-                period_end=period_end,
-            )
-            if cached_payload is not None:
-                country_payloads.append(cached_payload)
-                continue
+            if not force_refresh:
+                cached_payload = get_cached_economic_country_series(
+                    country_code=country_code,
+                    period_start=period_start,
+                    period_end=period_end,
+                )
+                if cached_payload is not None:
+                    country_payloads.append(cached_payload)
+                    continue
 
             country = self._countries_by_code.get(country_code)
             if country is None:
